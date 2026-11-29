@@ -10,10 +10,12 @@ import { PurchaseComparabilityRepository } from './purchase-comparability.reposi
 import { PurchaseStatisticsService } from './purchase-statistics.service.js';
 import { PurchaseComparabilityService } from './purchase-comparability.service.js';
 import { PurchaseComparabilityController } from './purchase-comparability.controller.js';
+import { PurchaseHistoryDiagnosticsController } from './purchase-history-diagnostics.controller.js';
+import { PurchaseHistoryDiagnosticsService } from './purchase-history-diagnostics.service.js';
 
 // Deliberately absent from AppModule and DemoModule. Only p4-main starts this API.
 @Module({
-  imports: [PrismaModule], controllers: [PurchaseController, PurchaseComparabilityController, PurchasePriceReviewController],
+  imports: [PrismaModule], controllers: [PurchaseController, PurchaseComparabilityController, PurchasePriceReviewController, PurchaseHistoryDiagnosticsController],
   providers: [PurchaseLocalGuard, {
     provide: PurchasePriceReviewService, inject: [PurchaseComparabilityService],
     useFactory: (comparability: PurchaseComparabilityService) => new PurchasePriceReviewService(comparability),
@@ -32,6 +34,10 @@ import { PurchaseComparabilityController } from './purchase-comparability.contro
     provide: PurchaseComparabilityService, inject: [PurchaseComparabilityRepository, PurchaseStatisticsService],
     useFactory: (repository: PurchaseComparabilityRepository, statistics: PurchaseStatisticsService) =>
       new PurchaseComparabilityService(repository, statistics),
+  }, {
+    provide: PurchaseHistoryDiagnosticsService, inject: [PurchaseRepository, PurchaseComparabilityRepository],
+    useFactory: (purchases: PurchaseRepository, comparability: PurchaseComparabilityRepository) =>
+      new PurchaseHistoryDiagnosticsService(purchases, comparability),
   }],
 })
 export class PurchaseModule {}
