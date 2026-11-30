@@ -72,7 +72,7 @@ def build_reference():
     if (model.artifact_id != artifact.ARTIFACT_ID
             or model.model_sha256 != artifact.TRUSTED_MODEL_SHA256):
         raise calibration.CalibrationError("reference_model")
-    scores = model.score_many(matrix["values"], feature_names=MATRIX_FEATURES)
+    scores = sorted(model.score_many(matrix["values"], feature_names=MATRIX_FEATURES))
     return calibration.build_reference_document(
         scores,
         model_id=artifact.ARTIFACT_ID,
