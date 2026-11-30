@@ -47,15 +47,25 @@ def _hash(value):
     return type(value) is str and len(value) == 64 and all(c in "0123456789abcdef" for c in value)
 
 
+def _finite_nonnegative(value, code):
+    if type(value) not in (int, float):
+        raise CalibrationError(code)
+    try:
+        number = float(value)
+    except (OverflowError, ValueError):
+        raise CalibrationError(code) from None
+    if not math.isfinite(number) or number < 0:
+        raise CalibrationError(code)
+    return number
+
+
 def _scores(values, *, minimum=MIN_REFERENCE_SCORES):
     if type(values) is not list or len(values) < minimum:
         raise CalibrationError("reference_population")
     result = []
     previous = None
     for value in values:
-        if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
-            raise CalibrationError("reference_scores")
-        number = float(value)
+        number = _finite_nonnegative(value, "reference_scores")
         if previous is not None and number < previous:
             raise CalibrationError("reference_order")
         result.append(number)
@@ -151,11 +161,10 @@ def validate_reference_document(document, *, model_id, model_sha256, metadata_sh
 
 def percentile_rank(score, reference_scores):
     """Return a 0–100 empirical midrank percentile; never a probability."""
-    if type(score) not in (int, float) or not math.isfinite(score) or score < 0:
-        raise CalibrationError("target_score")
+    target = _finite_nonnegative(score, "target_score")
     values = _scores(reference_scores)
-    lower = bisect.bisect_left(values, float(score))
-    upper = bisect.bisect_right(values, float(score))
+    lower = bisect.bisect_left(values, target)
+    upper = bisect.bisect_right(values, target)
     return 100.0 * (lower + (upper - lower) / 2.0) / len(values)
 
 
@@ -203,9 +212,18 @@ def load_reference(*, model_id, model_sha256, metadata_sha256):
         raise CalibrationError("reference_size")
     if hashlib.sha256(payload).hexdigest() != expected:
         raise CalibrationError("reference_hash")
+    def unique_pairs(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate_key")
+            result[key] = value
+        return result
+
     try:
         document = json.loads(
             payload.decode("utf-8"),
+            object_pairs_hook=unique_pairs,
             parse_constant=lambda _: (_ for _ in ()).throw(ValueError()),
         )
     except (ValueError, UnicodeError):
