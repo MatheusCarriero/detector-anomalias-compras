@@ -1,5 +1,6 @@
 """Calibration builder tests use fixtures and never load the production model."""
 from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 
@@ -52,10 +53,52 @@ def test_write_reference_refuses_overwrite(tmp_path, monkeypatch):
     directory.mkdir()
     path.write_text("existing", encoding="utf-8")
     monkeypatch.setattr(calibration_builder.calibration, "_REFERENCE_PATH", path)
-    document = {
-        "reference_population": {"eligible_scores": 1000, "period": {"name": "validation_2025"}},
-        "scores": [0.1] * 1000,
-    }
+    document = calibration_builder.calibration.build_reference_document(
+        [0.1] * 1000,
+        model_id="procurement_v2_isolation_forest_p5_9_v1",
+        model_sha256="a" * 64,
+        metadata_sha256="b" * 64,
+        eligible_scores=1000,
+        feature_names=calibration_builder.MATRIX_FEATURES,
+    )
     with pytest.raises(calibration_builder.calibration.CalibrationError, match="reference_exists"):
         calibration_builder.write_reference(document)
     assert path.read_text(encoding="utf-8") == "existing"
+
+
+
+def test_build_reference_scores_only_the_fixed_validation_period(monkeypatch):
+    source = source_fixture()
+    matrix_values = [[1.0, 1.0, 0.1, 20, 30] for _ in range(1000)]
+    batch = {
+        "matrices": {"validation_2025": {"values": matrix_values, "trace": [{} for _ in matrix_values]}},
+        "summary": {"validation_2025": {"eligible": 1000}},
+    }
+    model = SimpleNamespace(
+        artifact_id="procurement_v2_isolation_forest_p5_9_v1",
+        model_sha256="a" * 64,
+        score_many=lambda values, *, feature_names: [0.4] * len(values),
+    )
+    artifact = SimpleNamespace(
+        ARTIFACT_ID=model.artifact_id,
+        TRUSTED_MODEL_SHA256=model.model_sha256,
+        TRUSTED_METADATA_SHA256="b" * 64,
+        load_baseline=lambda: model,
+    )
+    monkeypatch.setattr(calibration_builder.integrated, "_isolated_environment", lambda: None)
+    monkeypatch.setattr(calibration_builder.integrated, "import_source", lambda: source)
+    monkeypatch.setattr(calibration_builder.integrated, "_artifact", lambda: artifact)
+    monkeypatch.setattr(
+        calibration_builder, "prepare_batch",
+        lambda rows, *, source, coverage: batch,
+    )
+
+    document = calibration_builder.build_reference()
+
+    assert document["reference_population"]["period"] == {
+        "name": "validation_2025", "start": "2025-01-01", "end_exclusive": "2026-01-01",
+    }
+    assert document["reference_population"]["eligible_scores"] == 1000
+    assert document["scores"] == [0.4] * 1000
+    assert document["model"]["sha256"] == "a" * 64
+    assert document["reference_population"]["blind_holdout"] is False
