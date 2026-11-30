@@ -84,6 +84,8 @@ def test_make_indicator_is_traceable_and_not_a_probability():
     assert indicator["label"] == "Indicador de risco estimado (0–100)"
     assert indicator["scale"] == "0-100"
     assert indicator["method"] == "empirical_midrank_percentile"
+    assert indicator["status"] == "available"
+    assert indicator["reason"] is None
     assert indicator["value"] == 100.0
     assert indicator["reference"]["sample_count"] == 1000
     assert indicator["reference"]["blind_holdout"] is False
@@ -125,3 +127,12 @@ def test_loader_accepts_exact_pinned_document(tmp_path, monkeypatch):
         model_sha256="a" * 64, metadata_sha256="b" * 64,
     )
     assert loaded == document
+
+
+def test_unavailable_indicator_never_invents_a_value():
+    indicator = calibration.unavailable_indicator("reference_unavailable")
+    assert indicator["label"] == "Indicador de risco estimado (0–100)"
+    assert indicator["status"] == "unavailable"
+    assert indicator["value"] is None
+    assert indicator["reference"] is None
+    assert indicator["reason"] == "reference_unavailable"
