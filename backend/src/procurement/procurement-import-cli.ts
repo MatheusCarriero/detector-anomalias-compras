@@ -33,7 +33,7 @@ export async function runImport(args:string[],env:NodeJS.ProcessEnv){
   if(await realpath(csv)!==csv||createHash('sha256').update(await readFile(csv)).digest('hex')!==PROCUREMENT_SOURCE_SHA256)throw Error('PROC_IMPORT_SOURCE');
   const childEnv:NodeJS.ProcessEnv={};for(const k of ['SystemRoot','WINDIR','TEMP','TMP'])if(env[k])childEnv[k]=env[k];
   const document=await new Promise<ImportDocument>((resolve,reject)=>{
-    const child=execFile(join(root,'.venv',process.platform==='win32'?'Scripts/python.exe':'bin/python'),['-I','-B','-X','utf8',join(root,'ml/procurement_v2/integrated_runner.py')],
+    const child=execFile(join(root,'.venv-procurement',process.platform==='win32'?'Scripts/python.exe':'bin/python'),['-I','-B','-X','utf8',join(root,'ml/procurement_v2/integrated_runner.py')],
       {cwd:root,shell:false,windowsHide:true,env:childEnv,encoding:'utf8',maxBuffer:32*1024*1024,timeout:60000,killSignal:'SIGKILL'},(err,out,stderr)=>{
         if(err||stderr)return reject(Error('PROC_IMPORT_SOURCE'));try{resolve(JSON.parse(out));}catch{reject(Error('PROC_IMPORT_SOURCE'));}
       });
