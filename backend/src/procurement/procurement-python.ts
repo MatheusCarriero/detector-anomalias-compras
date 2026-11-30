@@ -18,7 +18,7 @@ function canonical(v: unknown): string {
 function parse(stdout: string, snapshot: ProcurementSnapshot) {
   try {
     const r=object(JSON.parse(stdout),['contract','action','status','source_sha256','operation_id','feature_names','values','window','coverage','support','diagnostics',
-      'unavailability','model','score','retrospective','origin','snapshot_at','history_count','history_sha256']);
+      'unavailability','model','score','indicator','retrospective','origin','snapshot_at','history_count','history_sha256']);
     const hash=createHash('sha256').update(canonical([...snapshot.history].sort((a,b)=>a.line_number-b.line_number)),'ascii').digest('hex');
     if (r.contract!==PROCUREMENT_CONTRACT || r.action!=='analyze' || !['available','unavailable'].includes(String(r.status))
       || r.source_sha256!==PROCUREMENT_SOURCE_SHA256 || r.operation_id!==snapshot.operation.id || r.retrospective!==true || r.origin!=='synthetic'
@@ -49,6 +49,27 @@ function parse(stdout: string, snapshot: ProcurementSnapshot) {
       const m=object(r.model,['id','sha256','metadata_sha256','score_convention']);
       if(m.id!==MODEL.artifact_id||m.sha256!==MODEL.model_sha256||m.metadata_sha256!==MODEL.metadata_sha256||m.score_convention!=='-score_samples') throw Error();
     } else if(r.values!==null||r.score!==null||r.model!==null||!FEATURES.some(f=>typeof reasons[f]==='string')) throw Error();
+    const indicator=object(r.indicator,['label','value','scale','method','status','reason','interpretation','reference']);
+    if(indicator.label!=='Indicador de risco estimado (0–100)' || indicator.scale!=='0-100'
+      || indicator.method!=='empirical_midrank_percentile' || typeof indicator.interpretation!=='string'
+      || indicator.interpretation.length>240) throw Error();
+    if(indicator.status==='available') {
+      const reference=object(indicator.reference,['calibration_id','period_start','period_end_exclusive','sample_count',
+        'blind_holdout','previously_explored','source_sha256','model_sha256']);
+      const model=object(r.model,['id','sha256','metadata_sha256','score_convention']);
+      if(r.status!=='available' || typeof indicator.value!=='number' || !Number.isFinite(indicator.value)
+        || indicator.value<0 || indicator.value>100 || indicator.reason!==null
+        || reference.calibration_id!=='procurement_v2_if_validation_2025_percentile_v1'
+        || reference.period_start!=='2025-01-01' || reference.period_end_exclusive!=='2026-01-01'
+        || !Number.isSafeInteger(reference.sample_count) || Number(reference.sample_count)<1000
+        || reference.blind_holdout!==false || reference.previously_explored!==true
+        || reference.source_sha256!==PROCUREMENT_SOURCE_SHA256 || reference.model_sha256!==model.sha256) throw Error();
+    } else if(indicator.status==='unavailable') {
+      if(indicator.value!==null || indicator.reference!==null
+        || !['analysis_unavailable','reference_unavailable'].includes(String(indicator.reason))
+        || (r.status==='unavailable' && indicator.reason!=='analysis_unavailable')
+        || (r.status==='available' && indicator.reason!=='reference_unavailable')) throw Error();
+    } else throw Error();
     return r;
   } catch { throw Error('PROC_ANALYSIS_INVALID'); }
 }
