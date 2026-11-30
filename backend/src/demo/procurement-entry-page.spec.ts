@@ -15,7 +15,14 @@ const catalog = () => ({ contract: CONTRACT, source_sha256: SOURCE, published: t
 const analysis = () => ({ contract: CONTRACT, action: 'analyze', operation_id: ID, source_sha256: SOURCE, origin: 'synthetic', retrospective: true, status: 'available',
   feature_names: FEATURES, values: [1.2, 1, 0.1, 20, 30], window: { start: '2024-10-25', end: '2025-01-23', end_exclusive: true }, support: { window: 30, item: 20 },
   diagnostics: { item: { unit_price: { median: 50, iqr: 5, mad: 2.5 } } }, score: 0.4812345678901234,
-  model: { id: 'procurement-v2-isolation-forest-baseline/1.0', sha256: 'f'.repeat(64) }, history_sha256: 'a'.repeat(64), snapshot_at: '2026-11-29T15:00:00.000Z' });
+  model: { id: 'procurement-v2-isolation-forest-baseline/1.0', sha256: 'f'.repeat(64) },
+  indicator: { label: 'Indicador de risco estimado (0–100)', value: 87.5, scale: '0-100',
+    method: 'empirical_midrank_percentile', status: 'available', reason: null,
+    interpretation: 'Percentil do score estatístico em relação à população histórica de referência; não representa probabilidade de fraude.',
+    reference: { calibration_id: 'procurement_v2_if_validation_2025_percentile_v1', period_start: '2025-01-01',
+      period_end_exclusive: '2026-01-01', sample_count: 13386, blind_holdout: false, previously_explored: true,
+      source_sha256: SOURCE, model_sha256: 'f'.repeat(64) } },
+  history_sha256: 'a'.repeat(64), snapshot_at: '2026-11-29T15:00:00.000Z' });
 const response = (body: unknown, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
 class Element {
   textContent = ''; value = ''; hidden = false; disabled = false; children: Element[] = [];
@@ -133,13 +140,17 @@ it('renders the model result, five features and evidence only after an explicit 
   const s = setup(); await flush(); await s.confirm(); s.fetch.mockResolvedValueOnce(response(analysis())); await s.analyze();
   expect(s.fetch.mock.calls[2][0]).toBe(`/demo/procurement-integrated/operations/${ID}/analysis`);
   expect(JSON.parse(s.fetch.mock.calls[2][1].body)).toEqual({}); expect(s.elements.result.hidden).toBe(false);
-  expect(s.elements.score.textContent).toBe(String(analysis().score)); expect(s.elements.features.children).toHaveLength(5);
+  expect(s.elements.score.textContent).toBe(String(analysis().score));
+  expect(s.elements.indicator.textContent).toContain('87,5'); expect(s.elements['indicator-context'].textContent).toContain('13.386');
+  expect(s.elements.features.children).toHaveLength(5);
   expect(text(s.elements['item-statistics'])).toContain('50'); expect(text(s.elements['model-details'])).toContain('f'.repeat(64));
   expect(s.elements['feature-support'].textContent).toContain('20'); expect(s.elements.receipt.hidden).toBe(false);
 });
 it('keeps ineligible history distinct from technical errors and displays no fabricated score', async () => {
   const s = setup(); await flush(); await s.confirm();
   s.fetch.mockResolvedValueOnce(response({ ...analysis(), status: 'unavailable', values: null, score: null, model: null,
+    indicator: { ...analysis().indicator, status: 'unavailable', value: null, reason: 'analysis_unavailable', reference: null,
+      interpretation: 'O indicador não está disponível; não representa probabilidade de fraude.' },
     support: { window: 19, item: 19 }, unavailability: Object.fromEntries(FEATURES.map(f => [f, 'insufficient_history'])) }));
   await s.analyze(); expect(s.elements.result.hidden).toBe(true); expect(s.elements['feature-result'].hidden).toBe(false);
   expect(s.elements['analysis-status'].textContent).toContain('menos de 20'); expect(s.elements['analysis-status'].textContent).toContain('Nenhum score');
