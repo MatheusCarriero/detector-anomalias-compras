@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { provisionP4, P4_COMPARABILITY_MIGRATIONS, type ProvisionClient } from './purchase-provisioning.js';
+import { provisionP4, P4_COMPARABILITY_MIGRATIONS, P4_PROCUREMENT_MIGRATIONS, type ProvisionClient } from './purchase-provisioning.js';
+import { PROCUREMENT_INTERFACES } from '../procurement/procurement-permissions.js';
 
 // This fake models returned rows and transaction rollback, not PostgreSQL SQL
 // evaluation. Real ACLs, locks and deferred triggers require connected approval.
@@ -26,10 +27,12 @@ function fixture() {
   const calls: { sql: string; values: unknown[] }[] = [];
   const who = { ...identity }; const grants = { ...permissions }; const applied = structuredClone(migrations);
   const failures = new Map<string, unknown>(); let orphan = false; let badContext = false;
+  const procurement = { safe: true };
   const client: ProvisionClient = { query: async (sql, values = []) => {
     calls.push({ sql, values: structuredClone(values) });
     const tag = /\/\* p4:([^ ]+) \*\//.exec(sql)?.[1] ?? sql;
     if (failures.has(tag)) throw failures.get(tag);
+    if (sql.includes('/* procurement:permissions */')) return { rows: [procurement] };
     const [a, b, c, d, e, f, g] = values;
     let rows: Record<string, any>[] = [];
     switch (tag) {
@@ -84,7 +87,7 @@ function fixture() {
     }
     return { rows: structuredClone(rows) };
   } };
-  return { client, calls, who, grants, applied, failures, get db() { return db; },
+  return { client, calls, who, grants, applied, failures, procurement, get db() { return db; },
     orphan: () => { orphan = true; }, badContext: () => { badContext = true; } };
 }
 
@@ -98,6 +101,65 @@ describe('P4 administrative provisioning (offline)', () => {
   function apiCatalog() {
     const f = extended(); f.who.database = 'synthetic_detector_anomalias_compras_test'; return f;
   }
+  function procurementCatalog() {
+    const f = apiCatalog(); const m = P4_PROCUREMENT_MIGRATIONS[3];
+    f.applied.push({ migration_name: m.name, checksum: m.hash, complete: true, rolled_back: false });
+    return f;
+  }
+  it.each(['LF', 'CRLF'])('provisions and reuses the four-migration API profile with %s checksums', async eol => {
+    const f = procurementCatalog();
+    f.applied.forEach((m, i) => { m.checksum = P4_PROCUREMENT_MIGRATIONS[i][eol === 'LF' ? 'hash' : 'crlfHash']; });
+    f.applied.unshift({ ...f.applied[0], checksum: 'resolved-old-attempt', complete: false, rolled_back: true });
+    const first = await provisionP4(f.client, 'p4-api-procurement-v1');
+    const before = structuredClone(f.db);
+    const appCheck = f.calls.find(c => c.sql.includes('/* p4:permissions */'))!;
+    expect(appCheck.values.slice(1)).toEqual([13, 41]); expect(appCheck.values[0]).toHaveLength(14);
+    const procurementCheck = f.calls.find(c => c.sql.includes('/* procurement:permissions */'))!;
+    expect(procurementCheck.values).toEqual([[...PROCUREMENT_INTERFACES]]);
+    expect(f.calls.indexOf(procurementCheck)).toBeLessThan(f.calls.findIndex(c => c.sql.startsWith('LOCK TABLE')));
+    f.calls.length = 0;
+    const again = await provisionP4(f.client, 'p4-api-procurement-v1');
+    expect(again.user).toEqual({ id: first.user.id, created: false }); expect(f.db).toEqual(before);
+    expect(f.calls.some(c => /INSERT INTO|\/\* p4:(observe|register|resolve|write-)/.test(c.sql))).toBe(false);
+    expect(f.calls.some(c => /INSERT INTO procurement|UPDATE procurement|DELETE FROM procurement/.test(c.sql))).toBe(false);
+  });
+  it('pins both encodings of the additive migration without changing the first three', () => {
+    expect(P4_PROCUREMENT_MIGRATIONS.slice(0, 3)).toEqual(P4_COMPARABILITY_MIGRATIONS);
+    const m = P4_PROCUREMENT_MIGRATIONS[3];
+    const lf = readFileSync(new URL(`../../../prisma/migrations/${m.name}/migration.sql`, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+    expect(createHash('sha256').update(lf).digest('hex')).toBe(m.hash);
+    expect(createHash('sha256').update(lf.replaceAll('\n', '\r\n')).digest('hex')).toBe(m.crlfHash);
+  });
+  it.each(['missing', 'unfinished', 'unresolved', 'checksum', 'unknown', 'duplicate', 'wrong-database', 'procurement-acl', 'app-acl'])
+  ('refuses unsafe procurement deployment before any catalog write: %s', async scenario => {
+    const f = procurementCatalog();
+    if (scenario === 'missing') f.applied.pop();
+    if (scenario === 'unfinished') f.applied[3].complete = false;
+    if (scenario === 'unresolved') f.applied.unshift({ ...f.applied[0], complete: false });
+    if (scenario === 'checksum') f.applied[3].checksum = 'f'.repeat(64);
+    if (scenario === 'unknown') f.applied.push({ ...f.applied[0], migration_name: 'unknown' });
+    if (scenario === 'duplicate') f.applied.push({ ...f.applied[3] });
+    if (scenario === 'wrong-database') f.who.database = 'synthetic_p4_comparability_test';
+    if (scenario === 'procurement-acl') f.procurement.safe = false;
+    if (scenario === 'app-acl') f.grants.tables_safe = false;
+    await expect(provisionP4(f.client, 'p4-api-procurement-v1')).rejects.toThrow(/P4_PROVISION_(MIGRATIONS|TARGET|PERMISSION)/);
+    expect(f.db).toEqual(empty()); expect(f.calls.at(-1)?.sql).toBe('ROLLBACK');
+    expect(f.calls.some(c => /INSERT INTO|^LOCK TABLE/.test(c.sql))).toBe(false);
+  });
+  it.each(['p4-v1', 'comparability-v1', 'p4-api-comparability-v1'] as const)
+  ('does not silently admit four migrations in the existing %s profile', async profile => {
+    const f = procurementCatalog();
+    await expect(provisionP4(f.client, profile)).rejects.toThrow(/P4_PROVISION_(MIGRATIONS|TARGET)/);
+    expect(f.calls.some(c => /INSERT INTO|^LOCK TABLE/.test(c.sql))).toBe(false);
+  });
+  it('keeps uncertain commits and rollback explicit in the procurement profile', async () => {
+    const f = procurementCatalog(); f.failures.set('write-supplier', { code: '23503' });
+    await expect(provisionP4(f.client, 'p4-api-procurement-v1')).rejects.toThrow('P4_PROVISION_INTEGRITY');
+    expect(f.db).toEqual(empty());
+    const uncertain = procurementCatalog(); uncertain.failures.set('COMMIT', new Error('lost'));
+    await expect(provisionP4(uncertain.client, 'p4-api-procurement-v1')).rejects.toThrow('P4_PROVISION_COMMIT_UNKNOWN');
+    expect(uncertain.calls.filter(c => c.sql === 'COMMIT')).toHaveLength(1);
+  });
   it.each([0, 1, 2])('pins only the LF and full CRLF representations of approved migration %s', index => {
     const migration = P4_COMPARABILITY_MIGRATIONS[index];
     // Read SQL as bytes only; never execute it or consult the database.
