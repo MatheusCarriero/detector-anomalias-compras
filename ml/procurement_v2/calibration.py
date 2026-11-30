@@ -36,7 +36,7 @@ _REFERENCE_LIMIT = 16 * 1024 * 1024
 
 # Set only after a locally generated reference has been inspected and reviewed.
 # A sidecar checksum is deliberately not accepted as a trust anchor.
-TRUSTED_REFERENCE_SHA256 = "8a377c74bdcb4f99923aa3ee424fad28c6da44da8a28584036f9ec589c2d923a"
+TRUSTED_REFERENCE_SHA256 = None
 
 
 class CalibrationError(ValueError):
