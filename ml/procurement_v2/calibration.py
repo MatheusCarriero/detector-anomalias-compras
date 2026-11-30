@@ -59,7 +59,8 @@ def _finite_nonnegative(value, code):
     return number
 
 
-def _scores(values, *, minimum=MIN_REFERENCE_SCORES):
+def _scores(values, *, minimum=None):
+    minimum = MIN_REFERENCE_SCORES if minimum is None else minimum
     if type(values) is not list or len(values) < minimum:
         raise CalibrationError("reference_population")
     result = []
