@@ -8,7 +8,7 @@
   const FEATURES = ['price_to_item_median_90d', 'quantity_to_item_median_90d', 'item_price_relative_iqr_90d', 'supplier_item_lines_90d', 'business_unit_lines_90d'];
   const ids = ['catalog-status', 'catalog-retry', 'operation-form', 'operation-fields', 'item', 'supplier', 'business-unit', 'order-date', 'quantity', 'unit-price',
     'save', 'recover', 'new-operation', 'save-status', 'submission-key', 'receipt-empty', 'receipt', 'analysis-panel', 'history', 'analyze', 'analysis-status',
-    'result', 'score', 'model-details', 'feature-result', 'feature-window', 'feature-support', 'features', 'item-statistics', 'history-result', 'history-summary', 'history-caption', 'history-rows'];
+    'result', 'score', 'indicator', 'indicator-context', 'model-details', 'feature-result', 'feature-window', 'feature-support', 'features', 'item-statistics', 'history-result', 'history-summary', 'history-caption', 'history-rows'];
   const el = Object.fromEntries(ids.map(id => [id, document.getElementById(id)]));
   let catalog = null; let pending = null; let confirmed = null; let busy = false; let conflict = false; let storageBlocked = false; let generation = 0; let closed = false;
   const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value);
@@ -157,11 +157,32 @@
   }
   const reasonLabels = { partial_window: 'janela histórica inicial incompleta', insufficient_history: 'menos de 20 referências para uma estatística necessária',
     zero_iqr: 'dispersão IQR igual a zero', zero_denominator: 'referência com denominador zero', missing_history: 'histórico ausente' };
+  function validIndicator(indicator, analysisStatus, model) {
+    if (!exact(indicator, ['label', 'value', 'scale', 'method', 'status', 'reason', 'interpretation', 'reference'])
+      || indicator.label !== 'Indicador de risco estimado (0–100)' || indicator.scale !== '0-100'
+      || indicator.method !== 'empirical_midrank_percentile' || typeof indicator.interpretation !== 'string') return false;
+    if (indicator.status === 'available') {
+      const reference = indicator.reference;
+      return analysisStatus === 'available' && typeof indicator.value === 'number' && Number.isFinite(indicator.value)
+        && indicator.value >= 0 && indicator.value <= 100 && indicator.reason === null
+        && exact(reference, ['calibration_id', 'period_start', 'period_end_exclusive', 'sample_count',
+          'blind_holdout', 'previously_explored', 'source_sha256', 'model_sha256'])
+        && reference.calibration_id === 'procurement_v2_if_validation_2025_percentile_v1'
+        && reference.period_start === '2025-01-01' && reference.period_end_exclusive === '2026-01-01'
+        && Number.isSafeInteger(reference.sample_count) && reference.sample_count >= 1000
+        && reference.blind_holdout === false && reference.previously_explored === true
+        && reference.source_sha256 === SOURCE && reference.model_sha256 === model?.sha256;
+    }
+    return indicator.status === 'unavailable' && indicator.value === null && indicator.reference === null
+      && ['analysis_unavailable', 'reference_unavailable'].includes(indicator.reason)
+      && (analysisStatus === 'unavailable' ? indicator.reason === 'analysis_unavailable' : indicator.reason === 'reference_unavailable');
+  }
   function renderAnalysis(d) {
     if (d.operation_id !== confirmed.id || d.action !== 'analyze' || d.source_sha256 !== SOURCE || d.origin !== 'synthetic' || d.retrospective !== true
       || !['available', 'unavailable'].includes(d.status) || JSON.stringify(d.feature_names) !== JSON.stringify(FEATURES)
       || d.window?.end !== confirmed.order_date || d.window?.end_exclusive !== true || typeof d.window.start !== 'string'
-      || !Number.isSafeInteger(d.support?.window) || d.support.window < 0 || !Number.isSafeInteger(d.support.item) || d.support.item < 0) throw Error('INVALID_RESPONSE');
+      || !Number.isSafeInteger(d.support?.window) || d.support.window < 0 || !Number.isSafeInteger(d.support.item) || d.support.item < 0
+      || !validIndicator(d.indicator, d.status, d.model)) throw Error('INVALID_RESPONSE');
     if (d.status === 'available' && (!Array.isArray(d.values) || d.values.length !== 5 || d.values.some(v => typeof v !== 'number' || !Number.isFinite(v))
       || typeof d.score !== 'number' || !Number.isFinite(d.score) || typeof d.model?.id !== 'string' || !/^[a-f0-9]{64}$/.test(d.model.sha256))) throw Error('INVALID_RESPONSE');
     if (d.status === 'unavailable' && (d.score !== null || d.values !== null || d.model !== null || !d.unavailability || typeof d.unavailability !== 'object')) throw Error('INVALID_RESPONSE');
@@ -177,8 +198,17 @@
     appendDetails(el['item-statistics'], stats ? [['Mediana histórica do preço', stats.median], ['IQR do preço', stats.iqr], ['MAD do preço', stats.mad]] : [['Estatísticas do material', 'Indisponíveis']]);
     if (d.status === 'available') {
       el.result.hidden = false; el.score.textContent = String(d.score);
+      if (d.indicator.status === 'available') {
+        el.indicator.textContent = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(d.indicator.value) + ' / 100';
+        const reference = d.indicator.reference;
+        el['indicator-context'].textContent = 'Percentil relativo a ' + reference.sample_count.toLocaleString('pt-BR')
+          + ' scores elegíveis de 2025. A referência já foi explorada na EDA e não é um holdout cego. Não representa probabilidade de fraude.';
+      } else {
+        el.indicator.textContent = 'Indisponível';
+        el['indicator-context'].textContent = 'O score bruto foi calculado, mas a distribuição de referência não pôde ser validada. Nenhum percentil foi inventado.';
+      }
       appendDetails(el['model-details'], [['Modelo', d.model.id], ['SHA-256 do modelo', d.model.sha256], ['SHA-256 do histórico consultado', d.history_sha256], ['Snapshot (UTC)', d.snapshot_at]]);
-      message('analysis-status', 'Análise retrospectiva concluída. Resultado experimental sobre fonte sintética; sem classificação de risco.', 'success');
+      message('analysis-status', 'Análise retrospectiva concluída sobre fonte sintética. O indicador é um percentil estatístico, não uma probabilidade ou decisão automática.', 'success');
     } else {
       el.result.hidden = true; const reasons = [...new Set(FEATURES.map(f => d.unavailability[f]).filter(Boolean))];
       message('analysis-status', `Análise indisponível: ${reasons.map(r => reasonLabels[r] || 'referência estatística indisponível').join('; ')}. Nenhum score foi calculado.`, 'pending');
