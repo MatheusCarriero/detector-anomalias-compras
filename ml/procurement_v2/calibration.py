@@ -36,7 +36,7 @@ _REFERENCE_LIMIT = 16 * 1024 * 1024
 
 # Set only after a locally generated reference has been inspected and reviewed.
 # A sidecar checksum is deliberately not accepted as a trust anchor.
-TRUSTED_REFERENCE_SHA256 = None
+TRUSTED_REFERENCE_SHA256 = "8a377c74bdcb4f99923aa3ee424fad28c6da44da8a28584036f9ec589c2d923a"
 
 
 class CalibrationError(ValueError):
@@ -179,6 +179,8 @@ def make_indicator(score, reference_document):
         "value": indicator,
         "scale": "0-100",
         "method": CALIBRATION_METHOD,
+        "status": "available",
+        "reason": None,
         "interpretation": (
             "Percentil do score estatístico em relação à população histórica de referência; "
             "não representa probabilidade de fraude."
@@ -193,6 +195,24 @@ def make_indicator(score, reference_document):
             "source_sha256": reference_document["source"]["sha256"],
             "model_sha256": reference_document["model"]["sha256"],
         },
+    }
+
+
+def unavailable_indicator(reason):
+    """Represent an unavailable percentile without fabricating a numeric value."""
+    if reason not in ("analysis_unavailable", "reference_unavailable"):
+        raise CalibrationError("indicator_reason")
+    return {
+        "label": INDICATOR_LABEL,
+        "value": None,
+        "scale": "0-100",
+        "method": CALIBRATION_METHOD,
+        "status": "unavailable",
+        "reason": reason,
+        "interpretation": (
+            "O indicador não está disponível; não representa probabilidade de fraude."
+        ),
+        "reference": None,
     }
 
 
