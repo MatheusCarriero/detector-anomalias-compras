@@ -23,7 +23,14 @@ export function analysisFixture() {
       'quantity_to_item_median_90d', 'total_to_item_median_90d', 'price_to_supplier_item_median_90d', 'supplier_lines_90d',
       'supplier_item_lines_90d', 'business_unit_lines_90d'].map(k => [k, null as string | null])),
     model: { id: MODEL.artifact_id, sha256: MODEL.model_sha256, metadata_sha256: MODEL.metadata_sha256, score_convention: '-score_samples' },
-    score: 0.48 as number | null, retrospective: true, origin: 'synthetic', snapshot_at: snapshot.snapshot_at, history_count: 20,
+    score: 0.48 as number | null,
+    indicator: { label: 'Indicador de risco estimado (0–100)', value: 50, scale: '0-100',
+      method: 'empirical_midrank_percentile', status: 'available', reason: null,
+      interpretation: 'Percentil do score estatístico em relação à população histórica de referência; não representa probabilidade de fraude.',
+      reference: { calibration_id: 'procurement_v2_if_validation_2025_percentile_v1', period_start: '2025-01-01',
+        period_end_exclusive: '2026-01-01', sample_count: 13386, blind_holdout: false, previously_explored: true,
+        source_sha256: SOURCE_SHA256, model_sha256: MODEL.model_sha256 } },
+    retrospective: true, origin: 'synthetic', snapshot_at: snapshot.snapshot_at, history_count: 20,
     history_sha256: createHash('sha256').update(JSON.stringify(snapshot.history, ['line_number','occurrence','original',...Object.keys(snapshot.history[0].original)].sort())).digest('hex') };
   return { snapshot, result };
 }
