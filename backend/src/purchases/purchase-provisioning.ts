@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { PURCHASE_CATALOG } from './purchase-catalog.js';
+import { PROCUREMENT_MIGRATION } from '../procurement/procurement-migration.js';
+import { validateProcurementPermissions } from '../procurement/procurement-permissions.js';
 
 // Administrative, opt-in entry point. Never registered in a Nest module or HTTP
 // endpoint. No driver, environment lookup, connection or side effect on import.
@@ -20,7 +22,8 @@ export const P4_COMPARABILITY_MIGRATIONS = Object.freeze([...P4_MIGRATIONS,
   { name: '20261119000100_p4_comparability', hash: '35955a7de1374ba2971ff55f2082ddd6923d3fa9f2b6690ca220b03cb4eae95d',
     crlfHash: '83afd98b5d3f109839a1a65a95db0860fad25b7f0f1b4aaf59302f49e391bd71' },
 ]);
-export type ProvisionProfile = 'p4-v1' | 'comparability-v1' | 'p4-api-comparability-v1';
+export const P4_PROCUREMENT_MIGRATIONS = Object.freeze([...P4_COMPARABILITY_MIGRATIONS, PROCUREMENT_MIGRATION]);
+export type ProvisionProfile = 'p4-v1' | 'comparability-v1' | 'p4-api-comparability-v1' | 'p4-api-procurement-v1';
 const namespace = PURCHASE_CATALOG.version;
 const contract = 'p4-provision/1.0';
 const actorState = { display_name: 'Serviço técnico P4 — catálogo sintético', email: null,
@@ -53,7 +56,8 @@ function hash(value: object) { return createHash('sha256').update(JSON.stringify
 
 async function preflight(client: ProvisionClient, profile: ProvisionProfile) {
   const extended = profile !== 'p4-v1';
-  const expectedMigrations = extended ? P4_COMPARABILITY_MIGRATIONS : P4_MIGRATIONS;
+  const expectedMigrations = profile === 'p4-api-procurement-v1' ? P4_PROCUREMENT_MIGRATIONS
+    : extended ? P4_COMPARABILITY_MIGRATIONS : P4_MIGRATIONS;
   const who = single((await client.query(`/* p4:identity */ SELECT session_user::text AS session_user,
     current_user::text AS current_user, pg_catalog.current_database() AS database,
     pg_catalog.host(pg_catalog.inet_server_addr()) AS host, pg_catalog.inet_server_port() AS port,
@@ -137,6 +141,7 @@ async function preflight(client: ProvisionClient, profile: ProvisionProfile) {
     'functions_safe', 'allowlist_safe', 'allowlist_complete', 'readers_safe'];
   if (extended) keys.push('comparability_safe');
   requireValue(keys.every(key => permission[key] === true), 'PERMISSION');
+  if (profile === 'p4-api-procurement-v1') requireValue(await validateProcurementPermissions(client), 'PERMISSION');
 }
 
 async function observe(client: ProvisionClient, kind: string, key: string, value: object, actor: string) {
@@ -224,7 +229,8 @@ async function entity(client: ProvisionClient, kind: Kind, entry: { id: string; 
 }
 
 export async function provisionP4(client: ProvisionClient, profile: ProvisionProfile = 'p4-v1') {
-  requireValue(profile === 'p4-v1' || profile === 'comparability-v1' || profile === 'p4-api-comparability-v1', 'TARGET');
+  requireValue(profile === 'p4-v1' || profile === 'comparability-v1' || profile === 'p4-api-comparability-v1'
+    || profile === 'p4-api-procurement-v1', 'TARGET');
   let begun = false; let committing = false;
   try {
     await client.query('BEGIN ISOLATION LEVEL READ COMMITTED'); begun = true;

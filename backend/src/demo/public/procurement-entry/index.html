@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Cadastro retrospectivo Procurement com histórico sintético importado no PostgreSQL.">
+  <title>Nova operação Procurement · Anomalias em Compras</title>
+  <link rel="stylesheet" href="/demo/procurement-new/assets/style.css">
+  <script src="/demo/procurement-new/assets/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#conteudo">Ir para o conteúdo</a>
+  <header><div class="header-content"><a class="brand" href="/#visao-geral">Detector de Anomalias em Compras<small>Plataforma acadêmica · ambiente local</small></a><span class="badge">Procurement V2 · retrospectivo</span></div></header>
+  <nav aria-label="Módulos"><a href="/#visao-geral">Dashboard</a><a href="/#compras">Compras P4 em BRL</a><a href="/demo/procurement-v2">7 operações de referência</a><a href="/demo/procurement-new" aria-current="page">Nova operação Procurement</a></nav>
+  <main id="conteudo" tabindex="-1">
+    <section class="intro"><p class="eyebrow">Dataset → histórico PostgreSQL → operação → análise</p><h1>Nova operação Procurement</h1><p>Prepare uma operação hipotética no universo da fonte sintética e examine seu histórico anterior. O cadastro e a análise são ações independentes.</p></section>
+    <aside class="notice" aria-label="Limites da demonstração"><strong>Demonstração acadêmica retrospectiva</strong><p>Fonte sintética de 01/01/2023 a 30/06/2026. A unidade monetária não foi identificada: os valores não são BRL e não são convertidos. Este fluxo é separado das compras manuais P4.</p></aside>
+    <div class="layout">
+      <section class="panel" aria-labelledby="form-title"><p class="eyebrow">01 · Cadastro compatível com a fonte</p><h2 id="form-title">Dados da operação</h2>
+        <p id="catalog-status" role="status" aria-live="polite">Carregando catálogo importado…</p><button id="catalog-retry" type="button" class="secondary" disabled>Atualizar catálogo</button>
+        <form id="operation-form" novalidate>
+          <fieldset id="operation-fields" disabled><legend class="visually-hidden">Dados comerciais da operação retrospectiva</legend>
+            <div class="field"><label for="item">Material da fonte</label><select id="item" required><option value="">Selecione</option></select></div>
+            <div class="field"><label for="supplier">Fornecedor do material</label><select id="supplier" required><option value="">Selecione um material</option></select></div>
+            <div class="field"><label for="business-unit">Unidade de negócio</label><select id="business-unit" required><option value="">Selecione</option></select></div>
+            <div class="field"><label for="order-date">Data comercial retrospectiva</label><input id="order-date" type="date" min="2023-01-01" max="2026-06-30" required aria-describedby="date-help"><small id="date-help">Datas atuais não possuem cobertura nesta fonte. A janela inicial pode ter histórico insuficiente.</small></div>
+            <div class="pair"><div class="field"><label for="quantity">Quantidade inteira</label><input id="quantity" type="text" inputmode="numeric" maxlength="10" required></div><div class="field"><label for="unit-price">Preço unitário da fonte</label><input id="unit-price" type="text" inputmode="decimal" maxlength="24" required aria-describedby="price-help"><small id="price-help">Decimal com ponto, sem símbolo de moeda.</small></div></div>
+          </fieldset>
+          <div class="actions"><button id="save" type="submit" disabled>Salvar operação sintética</button><button id="recover" type="button" class="secondary" disabled>Consultar envio pela chave</button><button id="new-operation" type="button" class="secondary" disabled>Preparar outra operação</button></div>
+        </form>
+        <p id="save-status" role="status" aria-live="polite" aria-atomic="true">Nenhuma operação enviada.</p><p id="submission-key" class="mono"></p>
+        <p class="small-copy">Se a resposta for incerta, a chave e o conteúdo permanecem nesta aba. Consulte ou reenvie explicitamente o mesmo conteúdo. Não há repetição automática.</p>
+      </section>
+      <div class="column">
+        <section id="receipt-panel" class="panel" aria-labelledby="receipt-title"><p class="eyebrow">02 · Confirmação independente da IA</p><h2 id="receipt-title">Recibo da operação</h2><p id="receipt-empty">Salve uma operação para consultar seu histórico e solicitar a análise.</p><dl id="receipt" hidden></dl></section>
+        <section id="analysis-panel" class="panel" aria-labelledby="analysis-title" aria-busy="false"><p class="eyebrow">03 · Histórico e modelo experimental</p><h2 id="analysis-title">Análise retrospectiva</h2><p class="small-copy">Somente o histórico importado, na janela de 90 dias anterior à data comercial. Novos cadastros não alteram as referências da fonte.</p><div class="actions"><button id="history" type="button" class="secondary" disabled>Consultar histórico utilizado</button><button id="analyze" type="button" disabled>Analisar com Isolation Forest</button></div><p id="analysis-status" role="status" aria-live="polite" aria-atomic="true">A análise só acontece após seu clique.</p>
+          <div id="result" hidden><p class="score-label">Score de atipicidade</p><output id="score"></output><p>Valores maiores indicam maior atipicidade segundo o modelo. O score não é probabilidade de fraude nem classificação de risco.</p><dl id="model-details"></dl></div>
+          <div id="feature-result" hidden><p id="feature-window"></p><p id="feature-support"></p><div class="table-wrap"><table><caption>Cinco features temporais na ordem oficial</caption><thead><tr><th scope="col">Feature</th><th scope="col">Valor</th></tr></thead><tbody id="features"></tbody></table></div><dl id="item-statistics"></dl></div>
+          <div id="history-result" hidden><p id="history-summary"></p><div class="table-wrap"><table><caption id="history-caption">Referências históricas da fonte</caption><thead><tr><th scope="col">Pedido / ocorrência</th><th scope="col">Data</th><th scope="col">Material</th><th scope="col">Fornecedor</th><th scope="col">Preço</th><th scope="col">Quantidade</th></tr></thead><tbody id="history-rows"></tbody></table></div></div>
+        </section>
+      </div>
+    </div>
+    <noscript><p class="notice">Ative JavaScript para usar este formulário. Nenhuma operação é enviada automaticamente.</p></noscript>
+    <footer>Ambiente acadêmico local · dados sintéticos · sem treinamento automático</footer>
+  </main>
+</body>
+</html>

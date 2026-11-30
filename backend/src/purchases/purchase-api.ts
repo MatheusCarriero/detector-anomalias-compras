@@ -1,6 +1,6 @@
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { PurchaseModule } from './purchase.module.js';
+import { PurchaseApiModule } from '../procurement/procurement.module.js';
 import { configurePurchaseHttp, P4_HTTP_HOST, P4_HTTP_PORT } from './purchase-http.js';
 
 export function validatePurchaseApiEnvironment(env: NodeJS.ProcessEnv): void {
@@ -23,7 +23,7 @@ export async function startPurchaseApi(): Promise<NestExpressApplication> {
   validatePurchaseApiEnvironment(process.env); // Before constructing any adapter/client.
   let app: NestExpressApplication | undefined;
   try {
-    app = await NestFactory.create<NestExpressApplication>(PurchaseModule, { logger: false, abortOnError: false, bodyParser: false });
+    app = await NestFactory.create<NestExpressApplication>(PurchaseApiModule, { logger: false, abortOnError: false, bodyParser: false });
     configurePurchaseHttp(app);
     app.enableShutdownHooks();
     await app.listen(P4_HTTP_PORT, P4_HTTP_HOST);
