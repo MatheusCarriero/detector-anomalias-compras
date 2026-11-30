@@ -43,7 +43,7 @@ it('rejects a shutdown without retrying or releasing an unconfirmed child', asyn
   service.onModuleDestroy(); await rejected; expect(child.kill).toHaveBeenCalledOnce();
   child.emit('close'); await expect(service.run(f.snapshot)).rejects.toThrow('PROC_ANALYSIS_UNAVAILABLE');
 });
-it.each(['association', 'model', 'feature_order', 'nan', 'history_identity', 'unknown_field','diagnostics','partial_window','support'])('rejects invalid %s responses', async variant => {
+it.each(['association', 'model', 'feature_order', 'nan', 'history_identity', 'unknown_field','diagnostics','partial_window','support','indicator_range','indicator_source','indicator_status'])('rejects invalid %s responses', async variant => {
   const f = analysisFixture(); const result = structuredClone(f.result);
   if (variant === 'association') result.operation_id = '99999999-9999-4999-8999-999999999999';
   if (variant === 'model') result.model!.sha256 = '0'.repeat(64);
@@ -54,6 +54,9 @@ it.each(['association', 'model', 'feature_order', 'nan', 'history_identity', 'un
   if (variant === 'diagnostics') result.diagnostics.item.unit_price.median=NaN;
   if (variant === 'partial_window') result.coverage.status='partial_window';
   if (variant === 'support') result.support.item=19;
+  if (variant === 'indicator_range') result.indicator.value=101;
+  if (variant === 'indicator_source') result.indicator.reference.source_sha256='0'.repeat(64);
+  if (variant === 'indicator_status') result.indicator.status='unknown';
   const p = service.run(f.snapshot); finish(result); await expect(p).rejects.toThrow('PROC_ANALYSIS_INVALID');
 });
 it('bounds input before spawn and sanitizes unavailable environment/model failures', async () => {
@@ -63,8 +66,10 @@ it('bounds input before spawn and sanitizes unavailable environment/model failur
   const p = service.run(f.snapshot); finish({ error: 'PRIVATE' }, Object.assign(new Error('SECRET'), { code: 'ENOENT' }));
   await expect(p).rejects.toThrow('PROC_ANALYSIS_UNAVAILABLE');
 });
-it('accepts unavailable without manufacturing a score or model', async () => {
+it('accepts unavailable without manufacturing a score, model or percentile', async () => {
   const f = analysisFixture(); const result = { ...f.result, status: 'unavailable', score: null, model: null, values: null,
+    indicator: { ...f.result.indicator, status: 'unavailable', value: null, reason: 'analysis_unavailable', reference: null,
+      interpretation: 'O indicador não está disponível; não representa probabilidade de fraude.' },
     unavailability: { ...f.result.unavailability, price_to_item_median_90d: 'insufficient_history' } };
   const p = service.run(f.snapshot); finish(result); await expect(p).resolves.toEqual(result);
 });
