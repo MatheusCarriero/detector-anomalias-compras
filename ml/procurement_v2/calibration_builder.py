@@ -85,6 +85,14 @@ def build_reference():
 
 def write_reference(document):
     """Write once to the fixed ignored artifact path; never overwrite."""
+    try:
+        model = document["model"]
+        calibration.validate_reference_document(
+            document, model_id=model["id"], model_sha256=model["sha256"],
+            metadata_sha256=model["metadata_sha256"],
+        )
+    except (KeyError, TypeError):
+        raise calibration.CalibrationError("reference_document") from None
     payload = (
         json.dumps(document, ensure_ascii=True, allow_nan=False, sort_keys=True, separators=(",", ":")) + "\n"
     ).encode("utf-8")
