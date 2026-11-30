@@ -53,7 +53,7 @@ function response(value:unknown,status:number,path:string) {
   // Only the dedicated local API can produce these bodies. Enforce its public
   // envelope; never relay debug/error fields or headers from the upstream.
   const keys=path==='/procurement/catalog'?['contract','source_sha256','published','origin','monetary_unit','start_date','end_date','items','business_units']
-    :path.endsWith('/analysis')?['contract','action','status','source_sha256','operation_id','feature_names','values','window','coverage','support','diagnostics','unavailability','model','score','retrospective','origin','snapshot_at','history_count','history_sha256']
+    :path.endsWith('/analysis')?['contract','action','status','source_sha256','operation_id','feature_names','values','window','coverage','support','diagnostics','unavailability','model','score','indicator','retrospective','origin','snapshot_at','history_count','history_sha256']
     :path.endsWith('/history')?['contract','source_sha256','source_count','published','operation','history','window','history_count','snapshot_at']
     :data.outcome!==undefined?['contract','outcome','operation']:data.items!==undefined?['contract','items','next_cursor']:['contract','operation'];
   object(data,keys);return data;
