@@ -1,4 +1,4 @@
-/* Read-only unified history: the proxy owns filtering; no writes or inference. */
+/* Unified history; explicit, non-persisted analysis of registered operations only. */
 (() => {
   'use strict';
   const BASE = '/demo/procurement-integrated/history';
@@ -6,13 +6,14 @@
   const SOURCE = 'fba22a467e5dd800a0af960930d2ca5e2ecbd9d2bc747e37304867d8d031ae21';
   const SOURCE_ROWS = 47128, START = '2023-01-01', END = '2026-06-30', LIMIT = 20;
   const fields = ['origin', 'date_from', 'date_to', 'item', 'supplier_id', 'business_unit', 'search'];
-  const ids = ['load', 'more', 'previous', 'clear', 'status', 'count', 'rows', 'details', 'detail-status', 'detail-values', 'close', 'origin', 'date-from', 'date-to', 'item', 'supplier-id', 'business-unit', 'search'];
+  const ids = ['load', 'more', 'previous', 'clear', 'status', 'count', 'rows', 'details', 'detail-status', 'detail-values', 'close', 'origin', 'date-from', 'date-to', 'item', 'supplier-id', 'business-unit', 'search', 'analysis-panel', 'analyze', 'analysis-status', 'analysis-values'];
   const el = Object.fromEntries(ids.map(id => [id, document.getElementById(`proc-history-${id}`)]));
   const common = ['contract', 'source_sha256', 'source_origin', 'monetary_unit'];
   const lineKeys = ['origin', 'id', 'order_date', 'item', 'supplier_id', 'business_unit', 'quantity', 'unit_price', 'line_total'];
   const originalKeys = ['po_id', 'order_date', 'promised_delivery_date', 'actual_delivery_date', 'supplier_id', 'supplier_name', 'supplier_country', 'category', 'item', 'business_unit', 'unit_price', 'quantity', 'line_total', 'payment_terms', 'on_contract', 'quality_rejected'];
   const operationKeys = ['id', 'idempotency_key', 'order_date', 'item', 'supplier_id', 'business_unit', 'quantity', 'unit_price', 'line_total', 'recorded_at'];
   let current = null, busy = false, closed = false, detailVersion = 0, generation = 0, detailController;
+  let selectedOperation = null, analyzing = false, analysisVersion = 0, analysisController;
   const controllers = new Set();
   const invalid = () => { throw Error('INVALID_RESPONSE'); };
   const exact = (v, keys) => v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === keys.length && keys.every(k => Object.hasOwn(v, k));
@@ -110,7 +111,7 @@
     } finally { clearTimeout(timer); controllers.delete(controller); }
   }
   const errorText = e => e.message === 'INVALID_RESPONSE' ? 'Resposta inválida do serviço.' : 'Não foi possível comunicar com a API local.';
-  function closeDetails() { detailVersion++; detailController?.abort(); el.details.hidden = true; el['detail-values'].replaceChildren(); }
+  function closeDetails() { resetAnalysis(); detailVersion++; detailController?.abort(); el.details.hidden = true; el['detail-values'].replaceChildren(); }
   async function load(direction = 'new') {
     if (busy || closed || (direction !== 'new' && (!current || dirty()))) return;
     let f, chain;
@@ -144,6 +145,73 @@
     else pairs.push(['Data de cadastro (UTC)', o.recorded_at], ['Chave de idempotência', o.idempotency_key]);
     return pairs;
   }
+  const analysisContract = 'procurement-integrated/1.0';
+  const modelId = 'procurement_v2_isolation_forest_p5_9_v1';
+  const modelSha = 'fa9f21654626307cf139574707fccae543d9f18ea6f6fa272b8c3053b34bc56d';
+  const metaSha = '3a78f5014c24cbb3da3bf9e83955b6866b4d18d309fec50cf0efcb779f6a2ed1';
+  const features = ['price_to_item_median_90d', 'quantity_to_item_median_90d', 'item_price_relative_iqr_90d', 'supplier_item_lines_90d', 'business_unit_lines_90d'];
+  const featureLabels = ['Preço / mediana do material', 'Quantidade / mediana do material', 'IQR relativo do preço', 'Linhas do fornecedor e material', 'Linhas da unidade de negócio'];
+  const reasons = { partial_window: 'Janela histórica incompleta', insufficient_history: 'Histórico insuficiente', zero_iqr: 'Intervalo interquartil zero', zero_denominator: 'Denominador zero', missing_history: 'Histórico ausente' };
+  const finite = n => typeof n === 'number' && Number.isFinite(n);
+  const num = n => String(n).replace('.', ',');
+  function analysisPairs(d, op) {
+    if (!exact(d, ['contract','action','status','source_sha256','operation_id','feature_names','values','window','coverage','support','diagnostics','unavailability','model','score','indicator','retrospective','origin','snapshot_at','history_count','history_sha256'])
+      || d.contract !== analysisContract || d.action !== 'analyze' || d.source_sha256 !== SOURCE || d.operation_id !== op.id || d.origin !== 'synthetic' || d.retrospective !== true
+      || !timestamp(d.snapshot_at) || d.snapshot_at < op.recorded_at || typeof d.history_sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(d.history_sha256)
+      || !Number.isSafeInteger(d.history_count) || d.history_count < 0 || d.history_count > SOURCE_ROWS || !['available','unavailable'].includes(d.status)
+      || !Array.isArray(d.feature_names) || d.feature_names.length !== features.length || features.some((k,i) => d.feature_names[i] !== k)) invalid();
+    const start = new Date(op.order_date); start.setUTCDate(start.getUTCDate() - 90);
+    const w = d.window, c = d.coverage, s = d.support, u = d.unavailability, i = d.indicator;
+    if (!exact(w,['start','end','end_exclusive']) || w.start !== start.toISOString().slice(0,10) || w.end !== op.order_date || w.end_exclusive !== true
+      || !exact(c,['start_date','end_date','complete','status']) || c.start_date !== START || c.end_date !== END || c.complete !== true || c.status !== (w.start < START ? 'partial_window' : 'complete')
+      || !exact(s,['window','item','supplier','supplier_item','business_unit']) || Object.values(s).some(n => !Number.isSafeInteger(n) || n < 0 || n > d.history_count)
+      || s.window !== d.history_count || s.supplier_item > s.item || s.supplier_item > s.supplier
+      || !exact(u,[...features,'price_iqr_distance_90d','total_to_item_median_90d','price_to_supplier_item_median_90d','supplier_lines_90d']) || Object.values(u).some(v => v !== null && (typeof v !== 'string' || !Object.hasOwn(reasons,v)))) invalid();
+    const diag = d.diagnostics;
+    if (!exact(diag,['item','supplier_item']) || !exact(diag.item,['unit_price','quantity','line_total']) || !exact(diag.supplier_item,['unit_price'])) invalid();
+    for (const stats of [...Object.values(diag.item),diag.supplier_item.unit_price]) if (stats !== null && (!exact(stats,['q1','median','q3','iqr','mad']) || Object.values(stats).some(n => !finite(n) || n < 0) || stats.q1 > stats.median || stats.median > stats.q3)) invalid();
+    if (!exact(i,['label','value','scale','method','status','reason','interpretation','reference']) || i.label !== 'Indicador de risco estimado (0–100)' || i.scale !== '0-100' || i.method !== 'empirical_midrank_percentile' || typeof i.interpretation !== 'string' || i.interpretation.length > 240) invalid();
+    const available = d.status === 'available';
+    if (available) {
+      if (c.status !== 'complete' || s.item < 20 || diag.item.unit_price === null || diag.item.quantity === null || !finite(d.score)
+        || !Array.isArray(d.values) || d.values.length !== features.length || d.values.some(v => !finite(v)) || features.some(k => u[k] !== null)
+        || !exact(d.model,['id','sha256','metadata_sha256','score_convention']) || d.model.id !== modelId || d.model.sha256 !== modelSha || d.model.metadata_sha256 !== metaSha || d.model.score_convention !== '-score_samples') invalid();
+    } else if (d.score !== null || d.values !== null || d.model !== null || !features.some(k => u[k] !== null)) invalid();
+    if (i.status === 'available') {
+      const r = i.reference;
+      if (!available || !finite(i.value) || i.value < 0 || i.value > 100 || i.reason !== null || !exact(r,['calibration_id','period_start','period_end_exclusive','sample_count','blind_holdout','previously_explored','source_sha256','model_sha256'])
+        || r.calibration_id !== 'procurement_v2_if_validation_2025_percentile_v1' || r.period_start !== '2025-01-01' || r.period_end_exclusive !== '2026-01-01' || r.sample_count !== 13386 || r.blind_holdout !== false || r.previously_explored !== true || r.source_sha256 !== SOURCE || r.model_sha256 !== modelSha) invalid();
+    } else if (i.status !== 'unavailable' || i.value !== null || i.reference !== null || i.reason !== (available ? 'reference_unavailable' : 'analysis_unavailable')) invalid();
+    const pairs = [['Indicador de risco estimado (0–100)', i.status === 'available' ? i.value.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1}) : 'Indisponível'], ['Score original', available ? num(d.score) : 'Indisponível'], ['Janela histórica (fim exclusivo)', `${dateLabel(w.start)} a ${dateLabel(w.end)}`], ['Linhas na janela', numberLabel(s.window)], ['Linhas do material', numberLabel(s.item)], ['Cobertura', c.status === 'complete' ? 'Completa' : 'Parcial']];
+    if (diag.item.unit_price !== null) pairs.push(['Mediana histórica do preço unitário',num(diag.item.unit_price.median)]);
+    if (diag.item.quantity !== null) pairs.push(['Mediana histórica da quantidade',num(diag.item.quantity.median)]);
+    features.forEach((k,j) => pairs.push([featureLabels[j], available ? num(d.values[j]) : (u[k] === null ? 'Não exibido sem vetor completo' : reasons[u[k]])]));
+    if (available) pairs.push(['Modelo',d.model.id]);
+    if (i.status === 'available') pairs.push(['Referência do indicador','2025 · 13.386 scores · população previamente explorada, não teste cego']);
+    else if (available) pairs.push(['Referência do indicador','Indisponível; score original preservado']);
+    pairs.push(['Consulta do contexto (UTC)',d.snapshot_at]);
+    return { pairs, available, indicatorAvailable: i.status === 'available' };
+  }
+  function resetAnalysis() {
+    analysisVersion++; analysisController?.abort(); analysisController = undefined; selectedOperation = null; analyzing = false;
+    el['analysis-panel'].hidden = true; el['analyze'].disabled = true; el['analysis-status'].textContent = ''; el['analysis-values'].replaceChildren();
+  }
+  async function analyze() {
+    if (closed || busy || analyzing || !selectedOperation || !uuid(selectedOperation.id)) return;
+    const op = selectedOperation, token = ++analysisVersion, controller = new AbortController(); analysisController = controller; analyzing = true;
+    el.analyze.disabled = true; el['analysis-status'].textContent = 'Analisando a compra…'; el['analysis-values'].replaceChildren();
+    controllers.add(controller); const timer = setTimeout(() => controller.abort(),45000);
+    try {
+      const response = await fetch(`/demo/procurement-integrated/operations/${encodeURIComponent(op.id)}/analysis`, {method:'POST', headers:{'Content-Type':'application/json','X-P4-Local':'p4-purchase/1.0'}, body:'{}', credentials:'omit',cache:'no-store',redirect:'error',signal:controller.signal});
+      if (response.status !== 200) throw Error('COMMUNICATION');
+      let d; try { d = await response.json(); } catch { invalid(); }
+      if (closed || token !== analysisVersion) return;
+      const result = analysisPairs(d,op);
+      for (const [label,value] of result.pairs) { const div = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = label; dd.textContent = String(value); div.appendChild(dt); div.appendChild(dd); el['analysis-values'].appendChild(div); }
+      el['analysis-status'].textContent = result.available ? (result.indicatorAvailable ? 'Análise disponível. Resultado não persistido.' : 'Score disponível; indicador indisponível. Resultado não persistido.') : 'Análise indisponível: não foi possível preparar todas as features. Nenhum score foi produzido.';
+    } catch (error) { if (!closed && token === analysisVersion) el['analysis-status'].textContent = `${errorText(error)} Tente novamente por ação explícita.`; }
+    finally { clearTimeout(timer); controllers.delete(controller); if (token === analysisVersion) { analyzing = false; analysisController = undefined; el.analyze.disabled = false; } }
+  }
   async function details(selected) {
     if (busy || closed) return; closeDetails(); const token = detailVersion; detailController = new AbortController();
     el.details.hidden = false; el['detail-status'].textContent = 'Consultando detalhes…'; el.details.focus();
@@ -153,13 +221,17 @@
       for (const [label, value] of detailPairs(d, selected)) {
         const div = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = label; dd.textContent = String(value); div.appendChild(dt); div.appendChild(dd); el['detail-values'].appendChild(div);
       }
-      el['detail-status'].textContent = `Detalhes da compra ${originLabel(selected.origin).toLowerCase()}. Nenhuma análise foi executada.`;
+      el['detail-status'].textContent = `Detalhes da compra ${originLabel(selected.origin).toLowerCase()}. Nenhuma análise foi executada ao abrir os detalhes.`;
+      if (selected.origin === 'registered') { selectedOperation = d.operation; el['analysis-panel'].hidden = false; el.analyze.disabled = false; } else { el['detail-status'].textContent += ' Análise de linhas importadas ainda não integrada.'; }
     } catch (error) { if (!closed && token === detailVersion) el['detail-status'].textContent = errorText(error); }
   }
   function changed() { if (current && dirty()) status('Filtros alterados. Consulte para aplicá-los; os resultados exibidos ainda usam os filtros anteriores.'); controls(); }
   el.load.addEventListener('click', () => load()); el.more.addEventListener('click', () => load('next')); el.previous.addEventListener('click', () => load('previous'));
   el.clear.addEventListener('click', () => { for (const k of fields) el[k.replaceAll('_', '-')].value = k === 'origin' ? 'all' : ''; changed(); });
   for (const k of fields) { const input = el[k.replaceAll('_', '-')]; input.addEventListener('input', changed); input.addEventListener('change', changed); }
+  el.analyze.addEventListener('click', analyze);
+  document.addEventListener?.('dashboard:view', event => { if (event.detail?.view !== 'history') closeDetails(); });
+  resetAnalysis();
   el.close.addEventListener('click', () => { closeDetails(); el.load.focus(); });
   window.addEventListener('pagehide', () => { closed = true; generation++; busy = false; closeDetails(); for (const c of controllers) c.abort(); controls(); });
   window.addEventListener('pageshow', () => { closed = false; controls(); });
