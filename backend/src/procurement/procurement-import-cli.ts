@@ -12,11 +12,12 @@ import type { ImportDocument } from './procurement-import.js';
 const root=fileURLToPath(new URL('../../../',import.meta.url));
 export function importProfile(env:NodeJS.ProcessEnv):ProcurementProfile {
   const profile=env.PROC_IMPORT_PROFILE??'integrated-v1';
-  if(profile!=='integrated-v1'&&profile!=='unified-history-v1')throw Error('PROC_IMPORT_CONFIG');
+  if(profile!=='integrated-v1'&&profile!=='unified-history-v1'&&profile!=='imported-analysis-v1')throw Error('PROC_IMPORT_CONFIG');
   return profile;
 }
 export function importConfig(args:string[],env:NodeJS.ProcessEnv){
-  const confirmation=importProfile(env)==='integrated-v1'?'procurement-spend/1.0:47128:synthetic-only':'procurement-spend/1.0:47128:synthetic-only:unified-history-v1';
+  const profile=importProfile(env);
+  const confirmation=profile==='integrated-v1'?'procurement-spend/1.0:47128:synthetic-only':`procurement-spend/1.0:47128:synthetic-only:${profile}`;
   if(args.length!==1||args[0]!=='--import-synthetic-procurement'||env.PROC_IMPORT_CONFIRM!==confirmation
     ||env.PROC_IMPORT_TLS!=='local-plaintext'||!env.PROC_IMPORT_URL)throw Error('PROC_IMPORT_CONFIG');
   for(const [key,v]of Object.entries(env))if(v&&(/^(PG.*|DB_TEST_.*|P4_.*|DATABASE_URL|DIRECT_URL|SHADOW_DATABASE_URL|NODE_OPTIONS|NODE_DEBUG.*|DEBUG|CI)$/i.test(key)

@@ -7,9 +7,15 @@ export const PROCUREMENT_UNIFIED_MIGRATION = Object.freeze({
   hash: 'e9af859a754994c08602b64d3c62aa955c262411c21ca6d93980ade1d8c508d5',
   crlfHash: 'f9c692a73a89ff48215d74c27ff6cb7c1fff8f5f778c146196cec11050c6e4a9',
 });
-export type ProcurementProfile = 'integrated-v1' | 'unified-history-v1';
+export const PROCUREMENT_IMPORTED_ANALYSIS_MIGRATION = Object.freeze({
+  name: '20261201000200_procurement_imported_analysis',
+  hash: 'cf007ee52a83327bada499db4c58a96f6afd13dc9719d3bcbc48cc51fa29ab0b',
+  crlfHash: 'b81b443d0aeb67424b3cb6eb5f04c824afd797c7a1876be1020c43a6fe1d8afa',
+});
+export type ProcurementProfile = 'integrated-v1' | 'unified-history-v1' | 'imported-analysis-v1';
 export function procurementMigrations(profile: ProcurementProfile = 'integrated-v1') {
   if (profile === 'integrated-v1') return [PROCUREMENT_MIGRATION];
   if (profile === 'unified-history-v1') return [PROCUREMENT_MIGRATION, PROCUREMENT_UNIFIED_MIGRATION];
+  if (profile === 'imported-analysis-v1') return [PROCUREMENT_MIGRATION, PROCUREMENT_UNIFIED_MIGRATION, PROCUREMENT_IMPORTED_ANALYSIS_MIGRATION];
   throw Error('PROC_PROFILE');
 }

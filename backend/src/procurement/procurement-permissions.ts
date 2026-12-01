@@ -7,11 +7,15 @@ export const PROCUREMENT_INTERFACES = Object.freeze([
 export const PROCUREMENT_UNIFIED_INTERFACES = Object.freeze([...PROCUREMENT_INTERFACES,
   'procurement.v1_unified_list(jsonb,integer,jsonb)', 'procurement.v1_unified_get(text,text)',
 ]);
+export const PROCUREMENT_IMPORTED_ANALYSIS_INTERFACES = Object.freeze([...PROCUREMENT_UNIFIED_INTERFACES,
+  'procurement.v1_imported_snapshot(text)',
+]);
 interface CatalogClient { query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }> }
 export async function validateProcurementPermissions(client: CatalogClient, profile: ProcurementProfile = 'integrated-v1'): Promise<boolean> {
-  if (profile !== 'integrated-v1' && profile !== 'unified-history-v1') return false;
-  const interfaces = profile === 'integrated-v1' ? PROCUREMENT_INTERFACES : PROCUREMENT_UNIFIED_INTERFACES;
-  const functionCount = profile === 'integrated-v1' ? 10 : 12;
+  if (profile !== 'integrated-v1' && profile !== 'unified-history-v1' && profile !== 'imported-analysis-v1') return false;
+  const interfaces = profile === 'imported-analysis-v1' ? PROCUREMENT_IMPORTED_ANALYSIS_INTERFACES
+    : profile === 'integrated-v1' ? PROCUREMENT_INTERFACES : PROCUREMENT_UNIFIED_INTERFACES;
+  const functionCount = profile === 'imported-analysis-v1' ? 13 : profile === 'integrated-v1' ? 10 : 12;
   const { rows } = await client.query(`/* procurement:permissions */ SELECT
     n.nspowner='detector_migrator'::regrole
     AND NOT (r.rolsuper OR r.rolcreatedb OR r.rolcreaterole OR r.rolreplication OR r.rolbypassrls)
