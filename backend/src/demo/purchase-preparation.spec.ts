@@ -51,7 +51,10 @@ function savedReceipt() {
     }, analysis: { status: 'unavailable', reason: 'manual_source_incompatible_with_procurement_v2' } };
 }
 function setup(storage = new Map<string, string>(), initial: unknown = catalog) {
-  const html = readFileSync(new URL('./public/index.html', import.meta.url), 'utf8');
+  const page = readFileSync(new URL('./public/index.html', import.meta.url), 'utf8');
+  // Mount only the preserved legacy fixture, never the active Procurement dashboard.
+  const html = page.match(/<template id="legacy-dashboard">([\s\S]*?)<\/template>/)?.[1];
+  if (!html) throw new Error('Missing preserved P4 markup fixture');
   const ids = [...html.matchAll(/id="([^"]+)"/g)].map(m => m[1]);
   const elements = Object.fromEntries(ids.map((id) => [id, new ElementStub(id)]));
   const ancestors = new Map<ElementStub, ElementStub[]>();
@@ -114,7 +117,16 @@ function setup(storage = new Map<string, string>(), initial: unknown = catalog) 
     expect(fetch).toHaveBeenCalledTimes(1); // Catalog only; preparing never writes.
   }
   return { elements, fetch, edit, fill, submit, storage, sessionStorage, events, visible,
-    navigation: () => runInNewContext(readFileSync(new URL('./public/navigation.js', import.meta.url), 'utf8'), context),
+    // Test-only visibility transitions; production navigation no longer exposes P4.
+    navigation: () => {
+      const showLegacyView = () => {
+        const active = location.hash === '#compras' ? 'compras'
+          : location.hash === '#historico' ? 'historico' : 'invoice-screen';
+        for (const id of ['compras', 'historico', 'invoice-screen']) elements[id].hidden = id !== active;
+      };
+      events.set('hashchange', showLegacyView);
+      showLegacyView();
+    },
     navigate: (hash: string) => { location.hash = hash; events.get('hashchange')?.({}); },
     click: (id: string) => elements[id].emit('click', { target: elements[id], preventDefault: vi.fn() }) };
 }
@@ -539,7 +551,7 @@ describe('dashboard reads and loaded purchase details', () => {
   });
 });
 
-it('keeps the exact form and pending key mounted while navigating the dashboard', async () => {
+it('keeps the exact form and pending key mounted while switching isolated legacy fixture views', async () => {
   const s = setup(); await flush(); s.navigation(); s.fill(); s.submit();
   let finish!: (value: unknown) => void;
   s.fetch.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
@@ -645,7 +657,10 @@ function simulationResult() {
 }
 
 it('exposes the simulation outside the hidden receipt panel on Nova compra', () => {
-  const html = readFileSync(new URL('./public/index.html', import.meta.url), 'utf8');
+  const page = readFileSync(new URL('./public/index.html', import.meta.url), 'utf8');
+  // Mount only the preserved legacy fixture, never the active Procurement dashboard.
+  const html = page.match(/<template id="legacy-dashboard">([\s\S]*?)<\/template>/)?.[1];
+  if (!html) throw new Error('Missing preserved P4 markup fixture');
   const purchase = html.slice(html.indexOf('<section id="compras"'), html.indexOf('<section id="historico"'));
   const persisted = purchase.slice(purchase.indexOf('<section id="purchase-price-panel"')).split('</section>')[0];
   expect(persisted).not.toContain('purchase-price-simulate');
@@ -690,7 +705,7 @@ it('discards an old simulation response after preparing another purchase', async
   expect(s.elements['purchase-price-panel'].hidden).toBe(true);
 });
 
-it('keeps the simulation visible through Nova compra navigation with empty fields and hidden receipt ancestors', async () => {
+it('keeps the simulation visible through isolated legacy fixture views with empty fields and hidden receipt ancestors', async () => {
   const s = setup(); await flush(); s.navigation();
   expect(s.visible('purchase-price-simulate')).toBe(true);
   expect(s.visible('purchase-price-load')).toBe(false);
@@ -708,7 +723,10 @@ it('keeps the simulation visible through Nova compra navigation with empty field
   expect(s.elements['purchase-price-simulation-values'].textContent).toContain('30 referências sintéticas');
   expect(s.visible('purchase-price-load')).toBe(false);
   expect(s.storage.has(storageKey)).toBe(false);
-  const html = readFileSync(new URL('./public/index.html', import.meta.url), 'utf8');
+  const page = readFileSync(new URL('./public/index.html', import.meta.url), 'utf8');
+  // Mount only the preserved legacy fixture, never the active Procurement dashboard.
+  const html = page.match(/<template id="legacy-dashboard">([\s\S]*?)<\/template>/)?.[1];
+  if (!html) throw new Error('Missing preserved P4 markup fixture');
   expect(html.indexOf('id="purchase-price-simulation-panel"')).toBeLessThan(html.indexOf('id="purchase-form"'));
 });
 
