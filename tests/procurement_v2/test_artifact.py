@@ -92,6 +92,8 @@ def test_persistence_roundtrip_scores_and_explicit_trust(artifact, metadata, sim
     loaded = artifact.load_baseline()
     assert loaded.score([2., 1., .2, 10., 100.], feature_names=artifact.FEATURE_NAMES) == .2
     assert loaded.score([2., 1., .2, 10., 100.], feature_names=artifact.FEATURE_NAMES) == .2
+    assert loaded.score_many([[2., 1., .2, 10., 100.], [3., 1., .2, 10., 100.]],
+                            feature_names=artifact.FEATURE_NAMES) == [.2, .3]
     assert loaded.model_sha256 == result["model_sha256"]
     assert loaded.artifact_id == artifact.ARTIFACT_ID
     assert {p.name for p in artifact._ARTIFACT_DIR.iterdir()} == {"model.joblib", "metadata.json", "model.sha256"}

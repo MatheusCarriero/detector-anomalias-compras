@@ -210,6 +210,11 @@ class _FrozenBaseline:
         """Return -score_samples for exactly one prepared row, not a probability."""
         return float(_score(self._estimator, _frame([values], feature_names))[0])
 
+    def score_many(self, values, *, feature_names):
+        """Return -score_samples for a prepared reference matrix, never probabilities."""
+        scores = _score(self._estimator, _frame(values, feature_names))
+        return [float(value) for value in scores]
+
 
 def _read_pinned(name, expected, limit):
     if (type(expected) is not str or len(expected) != 64

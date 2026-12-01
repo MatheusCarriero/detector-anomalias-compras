@@ -201,8 +201,11 @@ def _artifact():
 
 
 def analyze_snapshot(snapshot):
+    from ml.procurement_v2 import calibration
+
     result = prepare_snapshot(snapshot)
     if result["status"] == "unavailable":
+        result["indicator"] = calibration.unavailable_indicator("analysis_unavailable")
         return result
     artifact = _artifact()
     model = artifact.load_baseline()
@@ -210,7 +213,18 @@ def analyze_snapshot(snapshot):
            "MODEL_IDENTITY")
     score = model.score(result["values"], feature_names=result["feature_names"])
     _check(type(score) in (float, int) and math.isfinite(score), "MODEL_SCORE")
+    try:
+        reference = calibration.load_reference(
+            model_id=artifact.ARTIFACT_ID,
+            model_sha256=artifact.TRUSTED_MODEL_SHA256,
+            metadata_sha256=artifact.TRUSTED_METADATA_SHA256,
+        )
+        indicator = calibration.make_indicator(score, reference)
+    except calibration.CalibrationError:
+        # Preserve the raw anomaly score; never manufacture a percentile when
+        # the local reference is absent or fails its pinned integrity contract.
+        indicator = calibration.unavailable_indicator("reference_unavailable")
     result.update(status="available", score=score, model={"id": artifact.ARTIFACT_ID,
                   "sha256": artifact.TRUSTED_MODEL_SHA256, "metadata_sha256": artifact.TRUSTED_METADATA_SHA256,
-                  "score_convention": "-score_samples"})
+                  "score_convention": "-score_samples"}, indicator=indicator)
     return result

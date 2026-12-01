@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from ml.procurement_v2 import integrated
+from ml.procurement_v2 import calibration, integrated
 from ml.procurement_v2.batch import MATRIX_FEATURES
 from ml.procurement_v2.features import prepare_features
 
@@ -115,6 +115,9 @@ def test_history_support_and_unavailable_never_loads_model(snapshot, monkeypatch
     if count < 20:
         assert result["values"] is None and result["model"] is None and result["score"] is None
         assert result["unavailability"]["price_to_item_median_90d"] == "insufficient_history"
+        assert result["indicator"]["status"] == "unavailable"
+        assert result["indicator"]["reason"] == "analysis_unavailable"
+        assert result["indicator"]["value"] is None
         assert calls == []
 
 
@@ -282,3 +285,43 @@ def test_isolation_rejects_global_site_path_even_with_local_modules(tmp_path, mo
     monkeypatch.setattr(integrated.sys, "path", [str(tmp_path.parent / "global/site-packages")])
     with pytest.raises(integrated.IntegratedError, match="ENVIRONMENT_NOT_ISOLATED"):
         integrated._isolated_environment()
+
+
+
+def test_indicator_is_calculated_from_the_pinned_reference(snapshot, monkeypatch):
+    artifact, _ = fake_artifact()
+    reference = {"fixture": "reference"}
+    expected = {
+        "label": calibration.INDICATOR_LABEL, "value": 87.5, "scale": "0-100",
+        "method": calibration.CALIBRATION_METHOD, "status": "available", "reason": None,
+        "interpretation": "Percentil do score estatístico em relação à população histórica de referência; não representa probabilidade de fraude.",
+        "reference": {"sample_count": 13386},
+    }
+    calls = []
+    monkeypatch.setattr(integrated, "_artifact", lambda: artifact)
+    monkeypatch.setattr(calibration, "load_reference", lambda **kwargs: reference)
+    monkeypatch.setattr(calibration, "make_indicator",
+                        lambda score, document: calls.append((score, document)) or expected)
+
+    result = integrated.analyze_snapshot(snapshot)
+
+    assert result["score"] == 0.42
+    assert result["indicator"] == expected
+    assert calls == [(0.42, reference)]
+
+
+def test_missing_reference_preserves_raw_score_but_marks_indicator_unavailable(snapshot, monkeypatch):
+    artifact, _ = fake_artifact()
+    monkeypatch.setattr(integrated, "_artifact", lambda: artifact)
+
+    def missing_reference(**kwargs):
+        raise calibration.CalibrationError("reference_hash")
+
+    monkeypatch.setattr(calibration, "load_reference", missing_reference)
+    result = integrated.analyze_snapshot(snapshot)
+
+    assert result["status"] == "available"
+    assert result["score"] == 0.42
+    assert result["indicator"]["status"] == "unavailable"
+    assert result["indicator"]["reason"] == "reference_unavailable"
+    assert result["indicator"]["value"] is None
