@@ -1,4 +1,7 @@
 /* Shared dashboard shell; scientific and purchase contracts remain independent. */
+#proc-history-search { display:block; width:100%; max-width:720px; min-height:44px; margin-top:8px; padding:10px 12px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--ink); font:inherit; }
+#procurement-history table { min-width:1000px; }
+#proc-history-count { margin-block:16px; color:var(--muted); font-size:13px; }
 :root {
   color-scheme: light; --canvas:#F4F6F8; --surface:#fff; --paper:#fff; --ink:#172B3A;
   --muted:#536575; --line:#d9e1e7; --navy:#172B3A; --accent:#087F77;

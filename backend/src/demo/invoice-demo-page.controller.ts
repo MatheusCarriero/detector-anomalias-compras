@@ -2,7 +2,7 @@ import { Controller, Get, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { fileURLToPath } from 'node:url';
 
-function sendAsset(response: Response, name: 'index.html' | 'style.css' | 'app.js' | 'purchase.js' | 'site.css' | 'navigation.js') {
+function sendAsset(response: Response, name: 'index.html' | 'style.css' | 'app.js' | 'purchase.js' | 'site.css' | 'navigation.js' | 'procurement-history.js') {
   response.set({
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
@@ -43,5 +43,10 @@ export class InvoiceDemoPageController {
   @Get('/demo/assets/navigation.js')
   navigationScript(@Res() response: Response) {
     sendAsset(response, 'navigation.js');
+  }
+
+  @Get('/demo/assets/procurement-history.js')
+  historyScript(@Res() response: Response) {
+    sendAsset(response, 'procurement-history.js');
   }
 }

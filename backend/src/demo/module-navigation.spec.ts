@@ -121,7 +121,8 @@ it('keeps legacy markup inert and excludes legacy scripts from the dashboard', (
   expect(active).not.toMatch(/id="(?:invoice-screen|purchase-form|purchase-save)"/);
   expect(html).not.toMatch(/<script\b[^>]*src="\/demo\/assets\/(?:app|purchase)\.js"/);
   expect(active).toContain('src="/demo/assets/navigation.js"');
-  expect(active).toContain('Funcionalidade indisponível');
+  expect(active).toContain('Indicadores do Dashboard indisponíveis');
+  expect(active).toContain('id="proc-history-load"');
   for (const file of ['index.html', 'procurement/index.html', 'procurement-entry/index.html']) {
     const page = readFileSync(new URL('./public/' + file, import.meta.url), 'utf8');
     const nav = page.match(/<nav class="module-nav"[\s\S]*?<\/nav>/)![0];

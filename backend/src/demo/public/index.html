@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="/demo/assets/style.css">
     <link rel="stylesheet" href="/demo/assets/site.css">
     <script src="/demo/assets/navigation.js" defer></script>
+    <script src="/demo/assets/procurement-history.js" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#conteudo">Ir para o conteúdo</a>
@@ -29,19 +30,30 @@
       <section id="overview" class="screen" aria-labelledby="overview-title" tabindex="-1">
         <div class="screen-heading"><p class="eyebrow">Procurement V2 · Painel principal</p><h1 id="overview-title">Visão geral</h1><p>Cadastre compras no universo sintético Procurement e explore a análise de atipicidade.</p></div>
         <div class="overview-modules">
-          <article class="panel module-card"><div><h2>Gestão de Compras</h2><p>Prepare uma compra retrospectiva com o catálogo da fonte Procurement V2. O cadastro e a análise são ações independentes.</p><div class="card-links"><a href="/demo/procurement-new">Nova compra →</a><a href="/#historico">Histórico de compras · indisponível</a></div></div></article>
+          <article class="panel module-card"><div><h2>Gestão de Compras</h2><p>Prepare uma compra retrospectiva com o catálogo da fonte Procurement V2. O cadastro e a análise são ações independentes.</p><div class="card-links"><a href="/demo/procurement-new">Nova compra →</a><a href="/#historico">Histórico de compras →</a></div></div></article>
           <article class="panel module-card"><div><h2>Inteligência Artificial</h2><p>Explore as operações de referência autorizadas, consulte o histórico anterior e solicite a análise quando houver suporte suficiente.</p><div class="card-links"><a href="/demo/procurement-v2">Análise de risco →</a></div></div></article>
         </div>
         <h2 class="quick-heading">Disponibilidade da plataforma</h2>
         <section class="panel" aria-labelledby="dashboard-availability-title">
-          <h2 id="dashboard-availability-title">Indicadores e histórico consolidado indisponíveis</h2>
-          <p>Os indicadores do Dashboard e a listagem do histórico de compras da Procurement V2 ainda não estão implementados nesta interface. Não são exibidos totais, tendências ou registros simulados para preencher essas áreas.</p>
+          <h2 id="dashboard-availability-title">Indicadores do Dashboard indisponíveis</h2>
+          <p>Os indicadores do Dashboard ainda não estão implementados nesta interface. Não são exibidos totais, tendências ou registros simulados para preencher essas áreas.</p>
         </section>
         <p class="dashboard-boundary">Ambiente acadêmico com dados sintéticos e moeda da fonte não identificada. A análise descreve atipicidade estatística; não representa probabilidade de fraude nem risco empresarial comprovado.</p>
       </section>
       <section id="procurement-history" class="screen" aria-labelledby="procurement-history-title" tabindex="-1" hidden>
-        <div class="screen-heading"><p class="eyebrow">Gestão de Compras · Procurement V2</p><h1 id="procurement-history-title">Histórico de compras</h1><p>A listagem consolidada de compras da plataforma ainda não está disponível.</p></div>
-        <section class="panel" aria-labelledby="history-unavailable-title"><h2 id="history-unavailable-title">Funcionalidade indisponível</h2><p>Esta tela não consulta nem apresenta registros de outras implementações. As referências anteriores a uma operação podem ser consultadas nos fluxos existentes da Procurement V2; elas não constituem uma listagem das compras cadastradas.</p><div class="card-links"><a href="/demo/procurement-new">Nova compra →</a><a href="/demo/procurement-v2">Explorar operações de referência →</a></div></section>
+        <div class="screen-heading"><p class="eyebrow">Gestão de Compras · Procurement V2</p><h1 id="procurement-history-title">Histórico de compras</h1><p>Compras cadastradas na plataforma, separadas das referências importadas do dataset.</p></div>
+        <section class="panel" aria-label="Consulta de compras cadastradas">
+          <button id="proc-history-load" class="purchase-secondary" type="button">Consultar / atualizar</button>
+          <p id="proc-history-status" class="run-status" role="status" aria-live="polite">Clique em consultar para carregar o histórico.</p>
+          <label for="proc-history-search">Pesquisar material, fornecedor (identificador) ou unidade de negócio</label>
+          <input id="proc-history-search" type="search" maxlength="200" aria-describedby="proc-history-search-help">
+          <p id="proc-history-search-help" class="dashboard-boundary">A pesquisa considera somente os registros carregados, não todo o banco de dados. Fornecedores são apresentados pelo identificador retornado pela API.</p>
+          <p class="dashboard-boundary">Valores na unidade monetária não identificada da fonte sintética; não são BRL e não há conversão. Consultar o histórico ou os detalhes não executa inferência.</p>
+          <div class="dashboard-table" role="region" aria-label="Compras cadastradas" tabindex="0"><table><caption>Ordem de cadastro decrescente retornada pela API</caption><thead><tr><th scope="col">Data comercial</th><th scope="col">Material</th><th scope="col">Fornecedor</th><th scope="col">Unidade de negócio</th><th scope="col">Quantidade</th><th scope="col">Preço unitário</th><th scope="col">Valor total</th><th scope="col">Ação</th></tr></thead><tbody id="proc-history-rows"></tbody></table></div>
+          <p id="proc-history-count" role="status" aria-live="polite">Nenhuma consulta realizada.</p>
+          <button id="proc-history-more" class="purchase-secondary" type="button" disabled>Carregar mais compras</button>
+        </section>
+        <section id="proc-history-details" class="panel receipt-details" tabindex="-1" aria-labelledby="proc-history-detail-title" hidden><div class="results-heading"><h2 id="proc-history-detail-title">Detalhes da compra</h2><button id="proc-history-close" class="purchase-secondary" type="button">Fechar detalhes</button></div><p id="proc-history-detail-status" role="status" aria-live="polite"></p><dl id="proc-history-detail-values"></dl></section>
       </section>
     </main>
     <!-- Legacy presentation retained inertly; its scripts are not loaded by the platform. -->
