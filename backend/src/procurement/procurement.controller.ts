@@ -5,6 +5,7 @@ import { ProcurementRepository } from './procurement.repository.js';
 import { ProcurementPython } from './procurement-python.js';
 import { PROCUREMENT_CONTRACT } from './procurement-contract.js';
 import { ProcurementHttpFilter, ProcurementHttpError, value } from './procurement-http.js';
+import { parseUnifiedQuery } from './procurement-unified-contract.js';
 function noQuery(req:Request){if(Object.keys(req.query).length)throw new ProcurementHttpError('PROC_INVALID');}
 @Controller('procurement')
 @UseGuards(PurchaseLocalGuard)
@@ -12,6 +13,13 @@ function noQuery(req:Request){if(Object.keys(req.query).length)throw new Procure
 export class ProcurementController {
   constructor(@Inject(ProcurementRepository)private readonly repository:ProcurementRepository,
     @Inject(ProcurementPython)private readonly python:ProcurementPython){}
+  @Get('history')async unifiedList(@Req()req:Request){
+    const query=req.originalUrl.includes('?')?req.originalUrl.slice(req.originalUrl.indexOf('?')+1):'';
+    return value(await this.repository.unifiedList(parseUnifiedQuery(query)));
+  }
+  @Get('history/:origin/:id')async unifiedGet(@Param('origin')origin:string,@Param('id')id:string,@Req()req:Request){
+    noQuery(req);return value(await this.repository.unifiedGet(origin,id));
+  }
   @Get('catalog')async catalog(@Req()req:Request){noQuery(req);return value(await this.repository.catalog());}
   @Post('operations')async create(@Req()req:Request,@Res({passthrough:true})res:Response){
     noQuery(req);const result=value(await this.repository.create(req.body as unknown));res.status(result.outcome==='created'?201:200);

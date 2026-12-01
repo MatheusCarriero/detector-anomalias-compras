@@ -2,6 +2,8 @@ import { Prisma } from '../../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { PROCUREMENT_CONTRACT, PROCUREMENT_SOURCE_SHA256, prepareOperation, validUuid, object } from './procurement-contract.js';
 import type { ProcurementResult, ProcurementOperation, ProcurementCatalog, ProcurementSnapshot, ProcurementCode, ProcurementCursor } from './procurement-contract.js';
+import { unifiedRequest, unifiedIdentity, readUnifiedList, readUnifiedDetail } from './procurement-unified-contract.js';
+import type { UnifiedRequest, UnifiedList, UnifiedDetail, UnifiedIdentity } from './procurement-unified-contract.js';
 
 function fail(code: ProcurementCode): never { throw new Error(code); }
 export function readProcurementOperation(value: unknown): ProcurementOperation {
@@ -29,6 +31,20 @@ function failure(error: unknown): ProcurementResult<never> {
 }
 export class ProcurementRepository {
   constructor(private readonly prisma: Pick<PrismaService, 'transaction'>) {}
+  unifiedList(input: unknown): Promise<ProcurementResult<UnifiedList>> {
+    let request: UnifiedRequest;
+    try { request = unifiedRequest(input); } catch { return Promise.resolve(failure(new Error('PROC_INVALID'))); }
+    return this.query(Prisma.sql`SELECT procurement.v1_unified_list(${JSON.stringify(request.filters)}::jsonb,${request.limit}::integer,${request.cursor === null ? null : JSON.stringify(request.cursor)}::jsonb) AS result`,
+      result => readUnifiedList(result,request), 'read');
+  }
+  unifiedGet(origin: unknown, id: unknown): Promise<ProcurementResult<UnifiedDetail>> {
+    let identity: UnifiedIdentity;
+    try { identity = unifiedIdentity(origin,id); } catch { return Promise.resolve(failure(new Error('PROC_INVALID'))); }
+    return this.query(Prisma.sql`SELECT procurement.v1_unified_get(${identity.origin}::text,${identity.id}::text) AS result`, result => {
+      if (result === null) fail('PROC_NOT_FOUND');
+      return readUnifiedDetail(result,identity,readProcurementOperation);
+    }, 'read');
+  }
   private async query<T>(sql: Prisma.Sql, decode: (value: unknown) => T, access: 'read' | 'write' = 'read'): Promise<ProcurementResult<T>> {
     try {
       const value = await this.prisma.transaction(async tx => {

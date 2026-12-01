@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { checkLocalPurchaseRequest } from '../purchases/purchase-http.js';
 import { PROCUREMENT_CONTRACT, object, prepareOperation, validUuid } from '../procurement/procurement-contract.js';
 import { ProcurementHttpError, ProcurementHttpFilter } from '../procurement/procurement-http.js';
+import { parseUnifiedQuery, unifiedIdentity, readUnifiedList, readUnifiedDetail } from '../procurement/procurement-unified-contract.js';
+import { readProcurementOperation } from '../procurement/procurement.repository.js';
 
 function invalid(): never { throw new ProcurementHttpError('PROC_INVALID'); }
 export function procurementRoute(r: Request) {
@@ -18,6 +20,18 @@ export function procurementRoute(r: Request) {
   const u=new URL(r.originalUrl,'http://127.0.0.1:3001');
   if(u.origin!=='http://127.0.0.1:3001'||u.hash||!u.pathname.startsWith('/demo/procurement-integrated/')) invalid();
   const path=u.pathname.replace('/demo/procurement-integrated','/procurement');
+  if(path==='/procurement/history'||path.startsWith('/procurement/history/')) {
+    if(r.method!=='GET')invalid();
+    try {
+      if(path==='/procurement/history')parseUnifiedQuery(u.search);
+      else {
+        if(u.search)invalid();
+        const match=/^\/procurement\/history\/([^/]+)\/([^/]+)$/.exec(path);
+        if(!match)invalid();unifiedIdentity(decodeURIComponent(match[1]),decodeURIComponent(match[2]));
+      }
+    } catch { invalid(); }
+    return {path:path+u.search,method:'GET'};
+  }
   if(r.method==='POST') {
     if(u.search) invalid();
     if(path==='/procurement/operations') { try{prepareOperation(r.body as unknown);}catch{invalid();} }
@@ -41,8 +55,8 @@ export function procurementRoute(r: Request) {
 function response(value:unknown,status:number,path:string) {
   if(!value||typeof value!=='object'||Array.isArray(value))throw Error();
   const data=value as Record<string,unknown>;
-  if(data.contract!==PROCUREMENT_CONTRACT)throw Error();
   if(status!==200&&status!==201) {
+    if(data.contract!==PROCUREMENT_CONTRACT)throw Error();
     const code=(data.error as {code?:unknown}|undefined)?.code;
     if(typeof code!=='string')throw Error();
     const known=['PROC_INVALID','PROC_NOT_FOUND','PROC_CONFLICT','PROC_SOURCE_UNAVAILABLE','PROC_PERMISSION','PROC_INTEGRITY','PROC_BUSY','PROC_STORAGE',
@@ -50,6 +64,17 @@ function response(value:unknown,status:number,path:string) {
     for(const k of known)if(k===code){const error=new ProcurementHttpError(k);if(error.getStatus()===status)throw error;}
     throw Error();
   }
+  const url=new URL(path,'http://127.0.0.1:3002');
+  if(url.pathname==='/procurement/history'||url.pathname.startsWith('/procurement/history/')) {
+    try {
+      if(status!==200)throw Error();
+      if(url.pathname==='/procurement/history')return readUnifiedList(data,parseUnifiedQuery(url.search));
+      const match=/^\/procurement\/history\/([^/]+)\/([^/]+)$/.exec(url.pathname);
+      if(!match||url.search)throw Error();
+      return readUnifiedDetail(data,unifiedIdentity(decodeURIComponent(match[1]),decodeURIComponent(match[2])),readProcurementOperation);
+    } catch { throw new ProcurementHttpError('PROC_INTEGRITY'); }
+  }
+  if(data.contract!==PROCUREMENT_CONTRACT)throw Error();
   // Only the dedicated local API can produce these bodies. Enforce its public
   // envelope; never relay debug/error fields or headers from the upstream.
   const keys=path==='/procurement/catalog'?['contract','source_sha256','published','origin','monetary_unit','start_date','end_date','items','business_units']
@@ -95,7 +120,7 @@ export class ProcurementIntegratedProxy implements OnModuleDestroy {
 @UseFilters(ProcurementHttpFilter)
 export class ProcurementIntegratedProxyController {
   constructor(@Inject(ProcurementIntegratedProxy)private readonly proxy:ProcurementIntegratedProxy){}
-  @All(['catalog','operations','operations/by-key/:key','operations/:id','operations/:id/history','operations/:id/analysis'])
+  @All(['catalog','history','history/:origin/:id','operations','operations/by-key/:key','operations/:id','operations/:id/history','operations/:id/analysis'])
   async forward(@Req()req:Request,@Res()res:Response){const result=await this.proxy.forward(req);
     res.set({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}).status(result.status).json(result.body);}
 }
