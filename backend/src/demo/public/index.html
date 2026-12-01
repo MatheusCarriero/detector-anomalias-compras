@@ -41,17 +41,24 @@
         <p class="dashboard-boundary">Ambiente acadêmico com dados sintéticos e moeda da fonte não identificada. A análise descreve atipicidade estatística; não representa probabilidade de fraude nem risco empresarial comprovado.</p>
       </section>
       <section id="procurement-history" class="screen" aria-labelledby="procurement-history-title" tabindex="-1" hidden>
-        <div class="screen-heading"><p class="eyebrow">Gestão de Compras · Procurement V2</p><h1 id="procurement-history-title">Histórico de compras</h1><p>Compras cadastradas na plataforma, separadas das referências importadas do dataset.</p></div>
-        <section class="panel" aria-label="Consulta de compras cadastradas">
-          <button id="proc-history-load" class="purchase-secondary" type="button">Consultar / atualizar</button>
+        <div class="screen-heading"><p class="eyebrow">Gestão de Compras · Procurement V2</p><h1 id="procurement-history-title">Histórico de compras</h1><p>Consulte as linhas históricas importadas e as compras cadastradas na plataforma, em uma única visão.</p></div>
+        <section class="panel" aria-label="Consulta unificada de compras">
+          <div class="proc-history-filters">
+            <label for="proc-history-origin">Origem<select id="proc-history-origin"><option value="all">Todas</option><option value="imported">Importadas</option><option value="registered">Cadastradas</option></select></label>
+            <label for="proc-history-date-from">Data comercial inicial<input id="proc-history-date-from" type="date"></label>
+            <label for="proc-history-date-to">Data comercial final<input id="proc-history-date-to" type="date"></label>
+            <label for="proc-history-item">Material (nome exato)<input id="proc-history-item" type="text" maxlength="200"></label>
+            <label for="proc-history-supplier-id">Fornecedor (identificador)<input id="proc-history-supplier-id" type="text" maxlength="7" placeholder="SUP-016"></label>
+            <label for="proc-history-business-unit">Unidade de negócio (nome exato)<input id="proc-history-business-unit" type="text" maxlength="200"></label>
+            <label class="proc-history-search-field" for="proc-history-search">Pesquisa global<input id="proc-history-search" type="search" maxlength="200" aria-describedby="proc-history-search-help" placeholder="Material, fornecedor ou unidade de negócio"></label>
+          </div>
+          <p id="proc-history-search-help" class="dashboard-boundary">Os filtros são combinados. A pesquisa consulta toda a base por material, identificador do fornecedor ou unidade de negócio. Clique em consultar para aplicar os filtros.</p>
+          <div class="proc-history-actions"><button id="proc-history-load" class="purchase-secondary" type="button">Consultar / aplicar filtros</button><button id="proc-history-clear" class="purchase-secondary" type="button">Limpar filtros</button></div>
           <p id="proc-history-status" class="run-status" role="status" aria-live="polite">Clique em consultar para carregar o histórico.</p>
-          <label for="proc-history-search">Pesquisar material, fornecedor (identificador) ou unidade de negócio</label>
-          <input id="proc-history-search" type="search" maxlength="200" aria-describedby="proc-history-search-help">
-          <p id="proc-history-search-help" class="dashboard-boundary">A pesquisa considera somente os registros carregados, não todo o banco de dados. Fornecedores são apresentados pelo identificador retornado pela API.</p>
-          <p class="dashboard-boundary">Valores na unidade monetária não identificada da fonte sintética; não são BRL e não há conversão. Consultar o histórico ou os detalhes não executa inferência.</p>
-          <div class="dashboard-table" role="region" aria-label="Compras cadastradas" tabindex="0"><table><caption>Ordem de cadastro decrescente retornada pela API</caption><thead><tr><th scope="col">Data comercial</th><th scope="col">Material</th><th scope="col">Fornecedor</th><th scope="col">Unidade de negócio</th><th scope="col">Quantidade</th><th scope="col">Preço unitário</th><th scope="col">Valor total</th><th scope="col">Ação</th></tr></thead><tbody id="proc-history-rows"></tbody></table></div>
+          <p class="dashboard-boundary">Dados sintéticos. Unidade monetária da fonte não identificada; não são BRL e não há conversão. Consultar o histórico ou os detalhes não executa inferência.</p>
           <p id="proc-history-count" role="status" aria-live="polite">Nenhuma consulta realizada.</p>
-          <button id="proc-history-more" class="purchase-secondary" type="button" disabled>Carregar mais compras</button>
+          <div class="dashboard-table" role="region" aria-label="Histórico unificado de compras" tabindex="0"><table><caption>Data comercial decrescente; desempates conforme a API</caption><thead><tr><th scope="col">Data comercial</th><th scope="col">Origem</th><th scope="col">Material</th><th scope="col">Fornecedor</th><th scope="col">Unidade de negócio</th><th scope="col">Quantidade</th><th scope="col">Preço unitário</th><th scope="col">Valor total</th><th scope="col">Ação</th></tr></thead><tbody id="proc-history-rows"></tbody></table></div>
+          <div class="proc-history-actions"><button id="proc-history-previous" class="purchase-secondary" type="button" disabled>Página anterior</button><button id="proc-history-more" class="purchase-secondary" type="button" disabled>Próxima página</button></div>
         </section>
         <section id="proc-history-details" class="panel receipt-details" tabindex="-1" aria-labelledby="proc-history-detail-title" hidden><div class="results-heading"><h2 id="proc-history-detail-title">Detalhes da compra</h2><button id="proc-history-close" class="purchase-secondary" type="button">Fechar detalhes</button></div><p id="proc-history-detail-status" role="status" aria-live="polite"></p><dl id="proc-history-detail-values"></dl></section>
       </section>
