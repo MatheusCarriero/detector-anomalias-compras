@@ -1,10 +1,17 @@
+import type { ProcurementProfile } from './procurement-migration.js';
 // Shared, read-only deployment check. Importing this module never opens a connection.
 export const PROCUREMENT_INTERFACES = Object.freeze([
   'procurement.v1_catalog()', 'procurement.v1_get(uuid,boolean)', 'procurement.v1_create(jsonb)',
   'procurement.v1_snapshot(uuid)', 'procurement.v1_list(integer,timestamp with time zone,uuid)',
 ]);
+export const PROCUREMENT_UNIFIED_INTERFACES = Object.freeze([...PROCUREMENT_INTERFACES,
+  'procurement.v1_unified_list(jsonb,integer,jsonb)', 'procurement.v1_unified_get(text,text)',
+]);
 interface CatalogClient { query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }> }
-export async function validateProcurementPermissions(client: CatalogClient): Promise<boolean> {
+export async function validateProcurementPermissions(client: CatalogClient, profile: ProcurementProfile = 'integrated-v1'): Promise<boolean> {
+  if (profile !== 'integrated-v1' && profile !== 'unified-history-v1') return false;
+  const interfaces = profile === 'integrated-v1' ? PROCUREMENT_INTERFACES : PROCUREMENT_UNIFIED_INTERFACES;
+  const functionCount = profile === 'integrated-v1' ? 10 : 12;
   const { rows } = await client.query(`/* procurement:permissions */ SELECT
     n.nspowner='detector_migrator'::regrole
     AND NOT (r.rolsuper OR r.rolcreatedb OR r.rolcreaterole OR r.rolreplication OR r.rolbypassrls)
@@ -31,16 +38,20 @@ export async function validateProcurementPermissions(client: CatalogClient): Pro
         WHERE pg_catalog.has_table_privilege(r.oid,c.oid,privilege)) OR EXISTS(
         SELECT 1 FROM pg_catalog.unnest(ARRAY['SELECT','INSERT','UPDATE','REFERENCES']) privilege
         WHERE pg_catalog.has_any_column_privilege(r.oid,c.oid,privilege))))
-    AND (SELECT count(*) FROM pg_catalog.pg_proc p WHERE p.pronamespace=n.oid)=10
-    AND (SELECT count(*) FROM pg_catalog.pg_proc p WHERE p.pronamespace=n.oid AND p.oid::regprocedure::text=ANY($1::text[]))=5
+    AND (SELECT count(*) FROM pg_catalog.pg_proc p WHERE p.pronamespace=n.oid)=${functionCount}
+    AND (SELECT count(*) FROM pg_catalog.pg_proc p WHERE p.pronamespace=n.oid AND p.oid::regprocedure::text=ANY($1::text[]))=${interfaces.length}
+    AND (SELECT count(*) FROM pg_catalog.pg_proc p WHERE p.pronamespace=n.oid AND p.oid::regprocedure::text=ANY(ARRAY[
+      'procurement.immutable()','procurement.line_guard()','procurement.publish_guard()',
+      'procurement.require_source()','procurement.receipt(procurement.operation)']))=5
     AND NOT EXISTS(SELECT 1 FROM pg_catalog.pg_proc p WHERE p.pronamespace=n.oid AND
-      (p.proowner<>n.nspowner OR p.proconfig IS DISTINCT FROM ARRAY['search_path=pg_catalog']
+      (p.proowner<>n.nspowner OR p.proconfig IS DISTINCT FROM ARRAY['search_path=pg_catalog'] OR p.prokind<>'f'
+        OR p.provolatile IS DISTINCT FROM (CASE WHEN p.proname IN ('immutable','line_guard','publish_guard','v1_create') THEN 'v' ELSE 's' END)::"char"
         OR NOT pg_catalog.has_function_privilege(current_user,p.oid,'EXECUTE')
         OR pg_catalog.has_function_privilege(r.oid,p.oid,'EXECUTE') IS DISTINCT FROM (p.oid::regprocedure::text=ANY($1::text[]))
         OR p.prosecdef IS DISTINCT FROM (p.oid::regprocedure::text=ANY($1::text[]))
         OR EXISTS(SELECT 1 FROM pg_catalog.aclexplode(COALESCE(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
           WHERE a.grantee<>p.proowner AND (a.grantee<>r.oid OR a.is_grantable OR NOT (p.oid::regprocedure::text=ANY($1::text[])))))) AS safe
     FROM pg_catalog.pg_namespace n CROSS JOIN pg_catalog.pg_roles r
-    WHERE n.nspname='procurement' AND r.rolname='detector_runtime'`, [[...PROCUREMENT_INTERFACES]]);
+    WHERE n.nspname='procurement' AND r.rolname='detector_runtime'`, [[...interfaces]]);
   return rows.length === 1 && rows[0].safe === true;
 }

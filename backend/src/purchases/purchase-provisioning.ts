@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { PURCHASE_CATALOG } from './purchase-catalog.js';
-import { PROCUREMENT_MIGRATION } from '../procurement/procurement-migration.js';
+import { PROCUREMENT_MIGRATION, PROCUREMENT_UNIFIED_MIGRATION } from '../procurement/procurement-migration.js';
 import { validateProcurementPermissions } from '../procurement/procurement-permissions.js';
 
 // Administrative, opt-in entry point. Never registered in a Nest module or HTTP
@@ -23,7 +23,8 @@ export const P4_COMPARABILITY_MIGRATIONS = Object.freeze([...P4_MIGRATIONS,
     crlfHash: '83afd98b5d3f109839a1a65a95db0860fad25b7f0f1b4aaf59302f49e391bd71' },
 ]);
 export const P4_PROCUREMENT_MIGRATIONS = Object.freeze([...P4_COMPARABILITY_MIGRATIONS, PROCUREMENT_MIGRATION]);
-export type ProvisionProfile = 'p4-v1' | 'comparability-v1' | 'p4-api-comparability-v1' | 'p4-api-procurement-v1';
+export const P4_PROCUREMENT_UNIFIED_MIGRATIONS = Object.freeze([...P4_PROCUREMENT_MIGRATIONS, PROCUREMENT_UNIFIED_MIGRATION]);
+export type ProvisionProfile = 'p4-v1' | 'comparability-v1' | 'p4-api-comparability-v1' | 'p4-api-procurement-v1' | 'p4-api-procurement-unified-v1';
 const namespace = PURCHASE_CATALOG.version;
 const contract = 'p4-provision/1.0';
 const actorState = { display_name: 'Serviço técnico P4 — catálogo sintético', email: null,
@@ -56,7 +57,8 @@ function hash(value: object) { return createHash('sha256').update(JSON.stringify
 
 async function preflight(client: ProvisionClient, profile: ProvisionProfile) {
   const extended = profile !== 'p4-v1';
-  const expectedMigrations = profile === 'p4-api-procurement-v1' ? P4_PROCUREMENT_MIGRATIONS
+  const expectedMigrations = profile === 'p4-api-procurement-unified-v1' ? P4_PROCUREMENT_UNIFIED_MIGRATIONS
+    : profile === 'p4-api-procurement-v1' ? P4_PROCUREMENT_MIGRATIONS
     : extended ? P4_COMPARABILITY_MIGRATIONS : P4_MIGRATIONS;
   const who = single((await client.query(`/* p4:identity */ SELECT session_user::text AS session_user,
     current_user::text AS current_user, pg_catalog.current_database() AS database,
@@ -141,7 +143,8 @@ async function preflight(client: ProvisionClient, profile: ProvisionProfile) {
     'functions_safe', 'allowlist_safe', 'allowlist_complete', 'readers_safe'];
   if (extended) keys.push('comparability_safe');
   requireValue(keys.every(key => permission[key] === true), 'PERMISSION');
-  if (profile === 'p4-api-procurement-v1') requireValue(await validateProcurementPermissions(client), 'PERMISSION');
+  if (profile === 'p4-api-procurement-v1' || profile === 'p4-api-procurement-unified-v1')
+    requireValue(await validateProcurementPermissions(client, profile === 'p4-api-procurement-unified-v1' ? 'unified-history-v1' : 'integrated-v1'), 'PERMISSION');
 }
 
 async function observe(client: ProvisionClient, kind: string, key: string, value: object, actor: string) {
@@ -230,7 +233,7 @@ async function entity(client: ProvisionClient, kind: Kind, entry: { id: string; 
 
 export async function provisionP4(client: ProvisionClient, profile: ProvisionProfile = 'p4-v1') {
   requireValue(profile === 'p4-v1' || profile === 'comparability-v1' || profile === 'p4-api-comparability-v1'
-    || profile === 'p4-api-procurement-v1', 'TARGET');
+    || profile === 'p4-api-procurement-v1' || profile === 'p4-api-procurement-unified-v1', 'TARGET');
   let begun = false; let committing = false;
   try {
     await client.query('BEGIN ISOLATION LEVEL READ COMMITTED'); begun = true;

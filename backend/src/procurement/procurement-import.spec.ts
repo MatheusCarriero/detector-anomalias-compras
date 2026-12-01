@@ -5,7 +5,7 @@ import { importConfig, runImport } from './procurement-import-cli.js';
 import { importProcurement } from './procurement-import.js';
 import type { ImportDocument } from './procurement-import.js';
 import { PROCUREMENT_CONTRACT, PROCUREMENT_SOURCE_SHA256 } from './procurement-contract.js';
-import { PROCUREMENT_MIGRATION } from './procurement-migration.js';
+import { PROCUREMENT_MIGRATION, PROCUREMENT_UNIFIED_MIGRATION } from './procurement-migration.js';
 import { P4_COMPARABILITY_MIGRATIONS } from '../purchases/purchase-provisioning.js';
 
 const io=vi.hoisted(()=>({readFile:vi.fn(),realpath:vi.fn(),Client:vi.fn(function(){throw Error('Forbidden real PostgreSQL');})}));
@@ -100,4 +100,37 @@ it('pins additive SQL, immutability, grants and a stable snapshot',()=>{
   expect(sql).toContain("DEFAULT date_trunc('milliseconds',clock_timestamp())");
   expect(sql).toContain('h.order_date<o.order_date');expect(sql).toContain('BEFORE UPDATE OR DELETE');
   expect(sql).not.toMatch(/ALTER TABLE app\.|GRANT SELECT|ALTER DEFAULT PRIVILEGES|EXECUTE format/i);
+});
+
+const unifiedEnv={...env,PROC_IMPORT_PROFILE:'unified-history-v1',
+  PROC_IMPORT_CONFIRM:'procurement-spend/1.0:47128:synthetic-only:unified-history-v1'};
+it('binds the new importer profile to its own explicit confirmation',()=>{
+  expect(importConfig(args,unifiedEnv).database).toBe('synthetic_detector_anomalias_compras_test');
+  expect(()=>importConfig(args,{...unifiedEnv,PROC_IMPORT_CONFIRM:env.PROC_IMPORT_CONFIRM})).toThrow('PROC_IMPORT_CONFIG');
+  expect(()=>importConfig(args,{...env,PROC_IMPORT_CONFIRM:unifiedEnv.PROC_IMPORT_CONFIRM})).toThrow('PROC_IMPORT_CONFIG');
+  expect(()=>importConfig(args,{...unifiedEnv,PROC_IMPORT_PROFILE:'unknown'})).toThrow('PROC_IMPORT_CONFIG');
+});
+it.each(['LF','CRLF'])('preserves replay on the explicit five-migration profile (%s)',async eol=>{
+  const f=fixture();f.state.existing=true;const m=PROCUREMENT_UNIFIED_MIGRATION;
+  f.state.migrations.push({migration_name:m.name,checksum:eol==='LF'?m.hash:m.crlfHash,rolled_back:false,complete:true});
+  f.state.migrations.unshift({...f.state.migrations[0],checksum:'historical',rolled_back:true,complete:false});
+  expect(await importProcurement(f,f.document,'unified-history-v1')).toMatchObject({outcome:'reused'});
+  const calls=f.query.mock.calls;
+  expect(calls.some(c=>/INSERT INTO|UPDATE procurement/.test(c[0]))).toBe(false);
+  const acl=calls.find(c=>c[0].includes('procurement:permissions'))!;
+  expect(acl[1]![0]).toHaveLength(7);
+});
+it.each(['missing','unfinished','bad-hash','unknown','duplicate','permission','old-profile'])('rejects unsafe unified deployment %s before import writes',async scenario=>{
+  const f=fixture();const m=PROCUREMENT_UNIFIED_MIGRATION;
+  if(scenario!=='missing')f.state.migrations.push({migration_name:m.name,checksum:scenario==='bad-hash'?'0'.repeat(64):m.hash,rolled_back:false,complete:scenario!=='unfinished'});
+  if(scenario==='unknown')f.state.migrations.push({...f.state.migrations[0],migration_name:'unknown'});
+  if(scenario==='duplicate')f.state.migrations.push({...f.state.migrations[4]});
+  if(scenario==='permission')f.state.safe=false;
+  await expect(importProcurement(f,f.document,scenario==='old-profile'?'integrated-v1':'unified-history-v1')).rejects.toThrow(/PROC_IMPORT_(MIGRATIONS|PERMISSION)/);
+  expect(f.query.mock.calls.some(c=>/INSERT INTO|UPDATE procurement/.test(c[0]))).toBe(false);
+});
+it('checks the fifth local artifact before constructing any client',async()=>{
+  io.readFile.mockImplementation(async(path:string)=>path.includes(PROCUREMENT_UNIFIED_MIGRATION.name)?Buffer.from('-- changed'):readFileSync(path));
+  await expect(runImport(args,unifiedEnv)).rejects.toThrow('PROC_IMPORT_LOCAL_ARTIFACT');
+  expect(io.Client).not.toHaveBeenCalled();
 });

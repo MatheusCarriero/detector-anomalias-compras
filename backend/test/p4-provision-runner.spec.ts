@@ -234,3 +234,28 @@ describe('P4 provisioning CLI guards (offline)', () => {
     expect(d.provisionP4).not.toHaveBeenCalled();
   });
 });
+
+describe('five-migration unified profile CLI (offline)',()=>{
+  const unifiedEnv={...env,P4_PROVISION_PROFILE:'p4-api-procurement-unified-v1',
+    P4_PROVISION_CONFIRM:'synthetic-p4-api-procurement-unified-catalog/1.0'};
+  it('requires five local checks before constructing a client',async()=>{
+    const d=dependencies();const core=await d.loadCore();
+    d.loadCore.mockResolvedValue({...core,P4_PROCUREMENT_UNIFIED_MIGRATIONS:Array.from({length:5},(_,i)=>({...core.P4_MIGRATIONS[0],name:'unified-'+i}))});
+    expect((await runProvision(args,unifiedEnv,d)).ok).toBe(true);
+    expect(d.readMigration).toHaveBeenCalledTimes(5);
+    expect(d.readMigration.mock.invocationCallOrder.at(-1)).toBeLessThan(d.createClient.mock.invocationCallOrder[0]);
+    expect(d.provisionP4).toHaveBeenCalledExactlyOnceWith(d.client,'p4-api-procurement-unified-v1');
+  });
+  it.each([undefined,env.P4_PROVISION_CONFIRM,procurementEnv.P4_PROVISION_CONFIRM])('rejects absent/old confirmations %#',async confirmation=>{
+    const d=dependencies();
+    expect(await runProvision(args,{...unifiedEnv,P4_PROVISION_CONFIRM:confirmation},d)).toEqual({ok:false,code:'CONFIG_REQUIRED'});
+    expect(d.createClient).not.toHaveBeenCalled();
+  });
+  it.each(['missing','four','corrupt'])('rejects missing or corrupt local artifacts: %s',async scenario=>{
+    const d=dependencies();const core=await d.loadCore();
+    if(scenario!=='missing')d.loadCore.mockResolvedValue({...core,P4_PROCUREMENT_UNIFIED_MIGRATIONS:Array.from({length:scenario==='four'?4:5},(_,i)=>({...core.P4_MIGRATIONS[0],name:'unified-'+i}))});
+    if(scenario==='corrupt')d.readMigration.mockResolvedValue(Buffer.from('tampered'));
+    expect(await runProvision(args,unifiedEnv,d)).toEqual({ok:false,code:'LOCAL_ARTIFACT'});
+    expect(d.createClient).not.toHaveBeenCalled();
+  });
+});

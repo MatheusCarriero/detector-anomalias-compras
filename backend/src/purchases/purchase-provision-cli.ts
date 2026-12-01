@@ -13,9 +13,10 @@ export function provisionConfig(args: string[], env: NodeJS.ProcessEnv) {
       || /^(PG.*|DB_TEST_.*|DATABASE_URL|DIRECT_URL|SHADOW_DATABASE_URL|NODE_OPTIONS|NODE_DEBUG.*|DEBUG|CI|NODE_TLS_REJECT_UNAUTHORIZED)$/i.test(key))) fail('CONFIG_CONFLICT');
   }
   const profile = env.P4_PROVISION_PROFILE ?? 'p4-v1';
-  if (!['p4-v1', 'comparability-v1', 'p4-api-comparability-v1', 'p4-api-procurement-v1'].includes(profile)) fail('CONFIG_REQUIRED');
+  if (!['p4-v1', 'comparability-v1', 'p4-api-comparability-v1', 'p4-api-procurement-v1', 'p4-api-procurement-unified-v1'].includes(profile)) fail('CONFIG_REQUIRED');
   const database = profile === 'comparability-v1' ? 'synthetic_p4_comparability_test' : 'synthetic_detector_anomalias_compras_test';
-  const confirmation = profile === 'p4-api-procurement-v1' ? 'synthetic-p4-api-procurement-catalog/1.0'
+  const confirmation = profile === 'p4-api-procurement-unified-v1' ? 'synthetic-p4-api-procurement-unified-catalog/1.0'
+    : profile === 'p4-api-procurement-v1' ? 'synthetic-p4-api-procurement-catalog/1.0'
     : profile === 'p4-api-comparability-v1' ? 'synthetic-p4-api-comparability-catalog/1.0'
     : profile === 'comparability-v1' ? 'synthetic-p4-comparability-catalog/1.0' : 'synthetic-p4-catalog/1.0';
   if (env.P4_PROVISION_CONFIRM !== confirmation || env.P4_PROVISION_TLS !== 'local-plaintext'
@@ -43,7 +44,8 @@ interface Dependencies {
   loadCore?: () => Promise<{ provisionP4: (client: ProvisionClient, profile?: ProvisionProfile) => Promise<unknown>;
     P4_MIGRATIONS: readonly { name: string; hash: string }[];
     P4_COMPARABILITY_MIGRATIONS?: readonly { name: string; hash: string }[];
-    P4_PROCUREMENT_MIGRATIONS?: readonly { name: string; hash: string }[] }>;
+    P4_PROCUREMENT_MIGRATIONS?: readonly { name: string; hash: string }[];
+    P4_PROCUREMENT_UNIFIED_MIGRATIONS?: readonly { name: string; hash: string }[] }>;
   createClient?: (config: ReturnType<typeof provisionConfig>) => Promise<AdminClient>;
   readMigration?: (name: string) => Promise<Buffer>;
   nodeVersion?: string;
@@ -70,13 +72,14 @@ export async function runProvision(args: string[], env: NodeJS.ProcessEnv, {
   try {
     const config = provisionConfig(args, env);
     if (nodeVersion.split('.')[0] !== '24') fail('NODE_VERSION');
-    const { provisionP4, P4_MIGRATIONS, P4_COMPARABILITY_MIGRATIONS, P4_PROCUREMENT_MIGRATIONS } = await loadCore();
+    const { provisionP4, P4_MIGRATIONS, P4_COMPARABILITY_MIGRATIONS, P4_PROCUREMENT_MIGRATIONS, P4_PROCUREMENT_UNIFIED_MIGRATIONS } = await loadCore();
     // provisionConfig has already checked the explicit profile and confirmation.
     const profile = (env.P4_PROVISION_PROFILE ?? 'p4-v1') as ProvisionProfile;
     const extended = profile !== 'p4-v1';
-    const migrations = profile === 'p4-api-procurement-v1' ? P4_PROCUREMENT_MIGRATIONS
+    const migrations = profile === 'p4-api-procurement-unified-v1' ? P4_PROCUREMENT_UNIFIED_MIGRATIONS
+      : profile === 'p4-api-procurement-v1' ? P4_PROCUREMENT_MIGRATIONS
       : extended ? P4_COMPARABILITY_MIGRATIONS : P4_MIGRATIONS;
-    if (!migrations || migrations.length !== (profile === 'p4-api-procurement-v1' ? 4 : extended ? 3 : 2)) fail('LOCAL_ARTIFACT');
+    if (!migrations || migrations.length !== (profile === 'p4-api-procurement-unified-v1' ? 5 : profile === 'p4-api-procurement-v1' ? 4 : extended ? 3 : 2)) fail('LOCAL_ARTIFACT');
     for (const migration of migrations) {
       const bytes = await readMigration(migration.name);
       const canonical = bytes.toString('utf8').replaceAll('\r\n', '\n');
