@@ -48,33 +48,32 @@ describe('Invoice demo page (offline E2E)', () => {
     }
   });
 
-  it('serves a Portuguese page with local assets and no inference on GET', async () => {
+  it('serves the Procurement V2 platform without inference on GET', async () => {
     const page = await request(app.getHttpServer()).get('/').expect(200);
     expect(page.headers['content-type']).toMatch(/^text\/html/);
     expect(page.text).toMatch(/<html[^>]+lang="pt-BR"/);
-    expect(page.text).toContain('Executar análise');
-    expect(page.text).toContain('source_reconciled=false');
-    expect(page.text).toContain('/demo/assets/style.css');
-    expect(page.text).toContain('/demo/assets/app.js');
-    expect(page.text).toContain('/demo/assets/site.css');
-    expect(page.text).toContain('/demo/assets/navigation.js');
-    expect(page.text).toContain('href="/#invoice"');
-    expect(page.text).toContain('href="/#compras"');
-    expect(page.text).toContain('href="/demo/procurement-v2"');
-    expect(page.text).toContain('id="invoice"');
-    expect(page.text).toContain('id="compras"');
-    for (const label of ['Visão geral', 'Nova compra', 'Histórico de compras', 'Análise de faturas', 'Análise histórica']) {
-      expect(page.text).toContain(label);
+    expect(page.text).toContain('<template id="legacy-dashboard">');
+    const active = page.text.split('<template id="legacy-dashboard">')[0];
+    for (const asset of ['style.css','site.css','navigation.js',
+      'procurement-dashboard.js','procurement-history.js']) {
+      expect(active).toContain('/demo/assets/'+asset);
     }
-    for (const id of ['overview', 'invoice-screen', 'historico', 'recent-status', 'recent-rows', 'menu-toggle', 'sidebar']) {
-      expect(page.text).toContain(`id="${id}"`);
+    for (const link of ['/#visao-geral','/#historico',
+      '/demo/procurement-new','/demo/procurement-v2']) {
+      expect(active).toContain(`href="${link}"`);
     }
-    const ids = [...page.text.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
+    for (const id of ['overview','procurement-history','menu-toggle',
+      'sidebar','proc-dashboard-total','proc-dashboard-refresh']) {
+      expect(active).toContain(`id="${id}"`);
+    }
+    const ids = [...active.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(page.text).toContain('aria-controls="sidebar"');
-    expect(page.text).toContain('href="/#historico"');
-    expect(page.text).toContain('tabindex="0"');
-    expect(page.text).not.toContain('Copper Wire');
+    expect(active).toContain('aria-controls="sidebar"');
+    expect(active).toContain('tabindex="0"');
+    expect(active).not.toContain('Copper Wire');
+    expect(active).not.toContain('href="/#invoice"');
+    expect(active).not.toContain('href="/#compras"');
+    expect(page.text).not.toMatch(/<script\b[^>]*src="\/demo\/assets\/(?:app|purchase)\.js"/);
     expect(page.text).not.toMatch(/<script(?![^>]*\bsrc=)[^>]*>/i);
     expect(processMock.execFile).not.toHaveBeenCalled();
   });
@@ -94,6 +93,8 @@ describe('Invoice demo page (offline E2E)', () => {
     ['/demo/assets/purchase.js', /^(text|application)\/javascript/],
     ['/demo/assets/navigation.js', /^(text|application)\/javascript/],
     ['/demo/assets/site.css', /^text\/css/],
+    ['/demo/assets/procurement-dashboard.js', /^(text|application)\/javascript/],
+    ['/demo/assets/procurement-history.js', /^(text|application)\/javascript/],
   ])('serves only the expected local asset %s', async (path, contentType) => {
     const asset = await request(app.getHttpServer()).get(path as string).expect(200);
     expect(asset.headers['content-type']).toMatch(contentType as RegExp);
@@ -114,10 +115,13 @@ describe('Invoice demo page (offline E2E)', () => {
     expect(processMock.execFile).not.toHaveBeenCalled();
   });
 
-  it('serves the separate commercial form without starting an Invoice run', async () => {
+  it('preserves inert legacy markup without starting an Invoice run', async () => {
     const page = await request(app.getHttpServer()).get('/').expect(200);
     expect(page.text).toContain('id="purchase-form"');
-    expect(page.text).toContain('/demo/assets/purchase.js');
+    const active = page.text.split('<template id="legacy-dashboard">')[0];
+    expect(active).not.toContain('id="purchase-form"');
+    expect(active).not.toContain('id="run-button"');
+    expect(active).not.toContain('/demo/assets/purchase.js');
     expect(page.text).toContain('id="purchase-summary"');
     expect(page.text).toContain('id="run-button"');
     expect(page.text).toContain('source_reconciled=false');

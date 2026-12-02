@@ -8,7 +8,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from ml.procurement_v2 import integrated as m, integrated_runner as runner, calibration
+from ml.procurement_v2 import calibration
+from ml.procurement_v2 import integrated as m
+from ml.procurement_v2 import integrated_runner as runner
 from ml.procurement_v2.batch import MATRIX_FEATURES, prepare_batch
 from ml.procurement_v2.features import FeatureValidationError
 

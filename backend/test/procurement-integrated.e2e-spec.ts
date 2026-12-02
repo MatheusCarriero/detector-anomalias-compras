@@ -2,6 +2,7 @@ import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { EventEmitter } from 'node:events';
+import { createHash } from 'node:crypto';
 import { ProcurementController } from '../src/procurement/procurement.controller.js';
 import { ProcurementRepository } from '../src/procurement/procurement.repository.js';
 import { ProcurementPython } from '../src/procurement/procurement-python.js';
@@ -23,11 +24,14 @@ describe('integrated API / real contract + repository, simulated SQL and Python'
   let original:unknown;
   let sqls:string[];
   let failure:string;
+  let currentSnapshot:ReturnType<typeof analysisFixture>['snapshot'];
+  let savedAnalyses:unknown[];
   const f=analysisFixture();const id=f.snapshot.operation.id;
   const {id:_id,recorded_at:_at,line_total:_total,...fields}=f.snapshot.operation;
   const payload={contract:PROCUREMENT_CONTRACT,...fields};
   const run=vi.fn();
   beforeEach(async()=>{
+    currentSnapshot=f.snapshot;savedAnalyses=[];
     original=undefined;sqls=[];failure='';run.mockReset().mockResolvedValue(f.result);
     const prisma={transaction:async(work:(tx:unknown)=>Promise<unknown>,_access:string)=>work({$queryRaw:async(query:Prisma.Sql)=>{
       sqls.push(query.sql);if(failure)throw {code:failure,message:'PRIVATE'};
@@ -36,7 +40,22 @@ describe('integrated API / real contract + repository, simulated SQL and Python'
         if(original&&JSON.stringify(body)!==JSON.stringify(original))throw {code:'23505'};
         const outcome=original?'replay':'created';original=body;return [{result:{outcome,operation:f.snapshot.operation}}];
       }
-      if(query.sql.includes('v1_snapshot'))return [{result:original&&query.values[0]===id?f.snapshot:null}];
+      if(query.sql.includes('v1_snapshot'))return [{result:original&&query.values[0]===id?currentSnapshot:null}];
+      if(query.sql.includes('v1_analysis_save')){
+        const response=JSON.parse(query.values[0] as string);
+        expect(response.operation_id).toBe(id);
+        expect(original).toBeDefined();
+        savedAnalyses.push(response);
+        return [{result:{
+          contract:'procurement-analysis-results/1.0',
+          origin:'registered',
+          operation_id:id,
+          source_sha256:f.snapshot.source_sha256,
+          analysis_id:'99999999-9999-4999-8999-999999999999',
+          recorded_at:'2026-11-29T15:00:01.000Z',
+          response
+        }}];
+      }
       if(query.sql.includes('v1_get'))return [{result:original&&[id,payload.idempotency_key].includes(query.values[0] as string)?f.snapshot.operation:null}];
       if(query.sql.includes('v1_list'))return [{result:{items:original?[f.snapshot.operation]:[],next_cursor:null}}];
       if(query.sql.includes('v1_catalog'))return [{result:{contract:PROCUREMENT_CONTRACT,source_sha256:f.snapshot.source_sha256,published:true,origin:'synthetic',
@@ -67,14 +86,34 @@ describe('integrated API / real contract + repository, simulated SQL and Python'
     await request(app.getHttpServer()).post(`/procurement/operations/${id}/analysis`).set(local).send({}).expect(503);
     expect((await get('operations/'+id).expect(200)).body.operation.id).toBe(id);
     expect(sqls.filter(s=>s.includes('v1_create'))).toHaveLength(writes);
+    expect(savedAnalyses).toHaveLength(0);
     const result=await request(app.getHttpServer()).post(`/procurement/operations/${id}/analysis`).set(local).send({}).expect(200);
     expect(result.body.score).toBe(0.48);expect(run).toHaveBeenLastCalledWith(f.snapshot);
+    expect(savedAnalyses).toEqual([f.result]);
   });
   it('preserves methodological unavailability without treating it as a failed registration',async()=>{
-    await post().expect(201);run.mockResolvedValue({...f.result,status:'unavailable',score:null,values:null,model:null,
-      unavailability:{...f.result.unavailability,price_to_item_median_90d:'insufficient_history'}});
+    await post().expect(201);
+    const history=f.snapshot.history.slice(0,19);
+    currentSnapshot={...f.snapshot,history,history_count:19};
+    const unavailable={...f.result,
+      status:'unavailable',score:null,values:null,model:null,
+      history_count:19,
+      history_sha256:createHash('sha256').update(JSON.stringify(history,
+        ['line_number','occurrence','original',...Object.keys(history[0].original)].sort())).digest('hex'),
+      support:{window:19,item:19,supplier:19,supplier_item:19,business_unit:19},
+      unavailability:{...f.result.unavailability,
+        price_to_item_median_90d:'insufficient_history',
+        quantity_to_item_median_90d:'insufficient_history',
+        item_price_relative_iqr_90d:'insufficient_history'},
+      indicator:{...f.result.indicator,status:'unavailable',
+        value:null,reason:'analysis_unavailable',reference:null}
+    };
+    run.mockResolvedValue(unavailable);
     const result=await request(app.getHttpServer()).post(`/procurement/operations/${id}/analysis`).set(local).send({}).expect(200);
-    expect(result.body.status).toBe('unavailable');await get('operations/'+id).expect(200);
+    expect(result.body.status).toBe('unavailable');
+    expect(result.body.indicator.value).toBeNull();
+    expect(savedAnalyses).toEqual([unavailable]);
+    await get('operations/'+id).expect(200);
   });
   it.each([{...payload,currency:'BRL'},{...payload,order_date:'2026-07-01'},{...payload,quantity:0},{...payload,unit_price:60}])('rejects incompatible input %# before SQL',async body=>{
     await post(body).expect(400);expect(sqls).toHaveLength(0);expect(run).not.toHaveBeenCalled();

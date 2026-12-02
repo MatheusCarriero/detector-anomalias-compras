@@ -24,8 +24,9 @@ describe('Procurement V2 page and exact asset whitelist', () => {
     expect(response.text).toContain('Consultar histórico');
     expect(response.text).toContain('Analisar com IA');
     expect(response.text).toContain('/demo/procurement-v2/assets/app.js');
-    expect(response.text).toContain('href="/#invoice"');
-    expect(response.text).toContain('href="/#compras"');
+    expect(response.text).not.toContain('href="/#invoice"');
+    expect(response.text).not.toContain('href="/#compras"');
+    expect(response.text).toContain('href="/demo/procurement-new"');
     expect(response.text).toContain('id="navigation-procurement" href="/demo/procurement-v2" aria-current="page"');
     expect(response.text).toContain('href="/#visao-geral"');
     expect(response.text).toContain('href="/#historico"');
