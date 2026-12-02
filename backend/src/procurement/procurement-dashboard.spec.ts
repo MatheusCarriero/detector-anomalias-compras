@@ -75,6 +75,6 @@ it('allows only the dashboard GET route without parameters',()=>{
     headers:{host:'127.0.0.1:3001'},
     socket:{remoteAddress:'127.0.0.1'}} as unknown as Request;
   expect(procurementRoute(req)).toEqual({path:'/procurement/dashboard',method:'GET'});
-  expect(()=>procurementRoute({...req,method:'POST'})).toThrow();
-  expect(()=>procurementRoute({...req,originalUrl:req.originalUrl+'?extra=1'})).toThrow();
+  expect(()=>procurementRoute({...req,method:'POST'} as unknown as Request)).toThrow();
+  expect(()=>procurementRoute({...req,originalUrl:req.originalUrl+'?extra=1'} as unknown as Request)).toThrow();
 });

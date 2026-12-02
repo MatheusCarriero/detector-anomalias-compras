@@ -59,6 +59,6 @@ it('routes latest only as a GET with no query',()=>{
   const path=`/demo/procurement-integrated/history/registered/${id}/analysis/latest`;
   const req={method:'GET',originalUrl:path,headers:{host:'127.0.0.1:3001'},socket:{remoteAddress:'127.0.0.1'}} as unknown as Request;
   expect(procurementRoute(req)).toEqual({path:path.replace('/demo/procurement-integrated','/procurement'),method:'GET'});
-  expect(()=>procurementRoute({...req,originalUrl:path+'?limit=1'})).toThrow();
-  expect(()=>procurementRoute({...req,method:'POST'})).toThrow();
+  expect(()=>procurementRoute({...req,originalUrl:path+'?limit=1'} as unknown as Request)).toThrow();
+  expect(()=>procurementRoute({...req,method:'POST'} as unknown as Request)).toThrow();
 });
