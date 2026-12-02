@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { provisionP4, P4_COMPARABILITY_MIGRATIONS, P4_PROCUREMENT_MIGRATIONS, type ProvisionClient } from './purchase-provisioning.js';
+import { provisionP4, P4_COMPARABILITY_MIGRATIONS, P4_PROCUREMENT_MIGRATIONS, P4_PROCUREMENT_UNIFIED_MIGRATIONS, type ProvisionClient } from './purchase-provisioning.js';
 import { PROCUREMENT_INTERFACES } from '../procurement/procurement-permissions.js';
 
 // This fake models returned rows and transaction rollback, not PostgreSQL SQL
@@ -115,7 +115,7 @@ describe('P4 administrative provisioning (offline)', () => {
     const appCheck = f.calls.find(c => c.sql.includes('/* p4:permissions */'))!;
     expect(appCheck.values.slice(1)).toEqual([13, 41]); expect(appCheck.values[0]).toHaveLength(14);
     const procurementCheck = f.calls.find(c => c.sql.includes('/* procurement:permissions */'))!;
-    expect(procurementCheck.values).toEqual([[...PROCUREMENT_INTERFACES]]);
+    expect(procurementCheck.values).toEqual([[...PROCUREMENT_INTERFACES], ['source_version','historical_line','operation']]);
     expect(f.calls.indexOf(procurementCheck)).toBeLessThan(f.calls.findIndex(c => c.sql.startsWith('LOCK TABLE')));
     f.calls.length = 0;
     const again = await provisionP4(f.client, 'p4-api-procurement-v1');
@@ -439,5 +439,33 @@ describe('P4 administrative provisioning (offline)', () => {
     const f = fixture(); f.failures.set('COMMIT', new Error('connection lost'));
     await expect(provisionP4(f.client)).rejects.toThrow(/^P4_PROVISION_COMMIT_UNKNOWN$/);
     expect(f.calls.filter(x => x.sql === 'COMMIT')).toHaveLength(1);
+  });
+});
+
+describe('explicit unified Procurement provisioning profile (offline)',()=>{
+  function unified(){
+    const f=fixture();
+    f.applied.splice(0,f.applied.length,...P4_PROCUREMENT_UNIFIED_MIGRATIONS.map(m=>({migration_name:m.name,checksum:m.hash,complete:true,rolled_back:false})));
+    Object.assign(f.grants,{comparability_safe:true});return f;
+  }
+  it('reuses the catalog and validates app and seven Procurement interfaces without scientific writes',async()=>{
+    const f=unified();await provisionP4(f.client,'p4-api-procurement-unified-v1');
+    const before=structuredClone(f.db);f.calls.length=0;
+    await provisionP4(f.client,'p4-api-procurement-unified-v1');expect(f.db).toEqual(before);
+    const check=f.calls.find(c=>c.sql.includes('procurement:permissions'))!;
+    expect(check.values[0]).toHaveLength(7);expect(check.sql).toContain('p.pronamespace=n.oid)=12');
+    expect(f.calls.some(c=>/INSERT INTO|UPDATE procurement|DELETE FROM procurement/.test(c.sql))).toBe(false);
+  });
+  it.each(['missing','checksum','unfinished','duplicate','unknown','acl','old-profile','target'])('refuses %s without provision writes',async scenario=>{
+    const f=unified();
+    if(scenario==='missing')f.applied.pop();
+    if(scenario==='checksum')f.applied[4].checksum='0'.repeat(64);
+    if(scenario==='unfinished')f.applied[4].complete=false;
+    if(scenario==='duplicate')f.applied.push({...f.applied[4]});
+    if(scenario==='unknown')f.applied.push({...f.applied[4],migration_name:'unknown'});
+    if(scenario==='acl')f.procurement.safe=false;
+    if(scenario==='target')f.who.database='synthetic_p4_comparability_test';
+    await expect(provisionP4(f.client,scenario==='old-profile'?'p4-api-procurement-v1':'p4-api-procurement-unified-v1')).rejects.toThrow(/P4_PROVISION_(MIGRATIONS|PERMISSION|TARGET)/);
+    expect(f.db).toEqual(empty());
   });
 });

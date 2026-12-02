@@ -4,16 +4,24 @@ import { execFile } from 'node:child_process';
 import { fileURLToPath,pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 import { P4_COMPARABILITY_MIGRATIONS } from '../purchases/purchase-provisioning.js';
-import { PROCUREMENT_MIGRATION } from './procurement-migration.js';
+import { procurementMigrations } from './procurement-migration.js';
+import type { ProcurementProfile } from './procurement-migration.js';
 import { PROCUREMENT_SOURCE_SHA256 } from './procurement-contract.js';
 import { importProcurement } from './procurement-import.js';
 import type { ImportDocument } from './procurement-import.js';
 const root=fileURLToPath(new URL('../../../',import.meta.url));
+export function importProfile(env:NodeJS.ProcessEnv):ProcurementProfile {
+  const profile=env.PROC_IMPORT_PROFILE??'integrated-v1';
+  if(profile!=='integrated-v1'&&profile!=='unified-history-v1'&&profile!=='imported-analysis-v1'&&profile!=='analysis-results-v1'&&profile!=='dashboard-v1')throw Error('PROC_IMPORT_CONFIG');
+  return profile;
+}
 export function importConfig(args:string[],env:NodeJS.ProcessEnv){
-  if(args.length!==1||args[0]!=='--import-synthetic-procurement'||env.PROC_IMPORT_CONFIRM!=='procurement-spend/1.0:47128:synthetic-only'
+  const profile=importProfile(env);
+  const confirmation=profile==='integrated-v1'?'procurement-spend/1.0:47128:synthetic-only':`procurement-spend/1.0:47128:synthetic-only:${profile}`;
+  if(args.length!==1||args[0]!=='--import-synthetic-procurement'||env.PROC_IMPORT_CONFIRM!==confirmation
     ||env.PROC_IMPORT_TLS!=='local-plaintext'||!env.PROC_IMPORT_URL)throw Error('PROC_IMPORT_CONFIG');
   for(const [key,v]of Object.entries(env))if(v&&(/^(PG.*|DB_TEST_.*|P4_.*|DATABASE_URL|DIRECT_URL|SHADOW_DATABASE_URL|NODE_OPTIONS|NODE_DEBUG.*|DEBUG|CI)$/i.test(key)
-    ||(/^PROC_IMPORT_/i.test(key)&&!['PROC_IMPORT_URL','PROC_IMPORT_CONFIRM','PROC_IMPORT_TLS'].includes(key))))throw Error('PROC_IMPORT_CONFIG');
+    ||(/^PROC_IMPORT_/i.test(key)&&!['PROC_IMPORT_URL','PROC_IMPORT_CONFIRM','PROC_IMPORT_TLS','PROC_IMPORT_PROFILE'].includes(key))))throw Error('PROC_IMPORT_CONFIG');
   let u:URL;let password:string;try{u=new URL(env.PROC_IMPORT_URL);password=decodeURIComponent(u.password);}catch{throw Error('PROC_IMPORT_CONFIG');}
   if(!['postgresql:','postgres:'].includes(u.protocol)||u.hostname!=='127.0.0.1'||u.port!=='5432'||u.pathname!=='/synthetic_detector_anomalias_compras_test'
     ||u.username!=='detector_migrator'||!password||u.search||u.hash||Array.from(env.PROC_IMPORT_URL+password).some(c=>c.charCodeAt(0)<=32||c.charCodeAt(0)===127))throw Error('PROC_IMPORT_CONFIG');
@@ -24,7 +32,8 @@ export async function runImport(args:string[],env:NodeJS.ProcessEnv){
   const config=importConfig(args,env);
   if(process.versions.node.split('.')[0]!=='24')throw Error('PROC_IMPORT_NODE');
   // All local trust checks and parsing finish BEFORE constructing a database client.
-  for(const m of [...P4_COMPARABILITY_MIGRATIONS,PROCUREMENT_MIGRATION]){
+  const profile=importProfile(env);
+  for(const m of [...P4_COMPARABILITY_MIGRATIONS,...procurementMigrations(profile)]){
     const bytes=await readFile(join(root,'prisma/migrations',m.name,'migration.sql'));const lf=Buffer.from(bytes.toString('utf8').replaceAll('\r\n','\n'));
     const crlf=Buffer.from(lf.toString().replaceAll('\n','\r\n'));
     if(createHash('sha256').update(lf).digest('hex')!==m.hash||(!bytes.equals(lf)&&!bytes.equals(crlf)))throw Error('PROC_IMPORT_LOCAL_ARTIFACT');
@@ -44,7 +53,7 @@ export async function runImport(args:string[],env:NodeJS.ProcessEnv){
   let asynchronousError=false;
   client.on('error',()=>{asynchronousError=true;});
   try{await client.connect();if(asynchronousError)throw Error('PROC_IMPORT_CONNECT');
-    result=await importProcurement(client,document);if(asynchronousError)throw Error('PROC_IMPORT_COMMIT_UNKNOWN');
+    result=await importProcurement(client,document,profile);if(asynchronousError)throw Error('PROC_IMPORT_COMMIT_UNKNOWN');
   }finally{await client.end().catch(()=>{throw Error('PROC_IMPORT_DISCONNECT_UNKNOWN');});}
   return result;
 }

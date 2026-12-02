@@ -17,6 +17,8 @@ from decimal import Decimal, localcontext
 from pathlib import Path
 
 CONTRACT = "procurement-integrated/1.0"
+IMPORTED_SNAPSHOT_CONTRACT = "procurement-imported-snapshot/1.0"
+IMPORTED_ANALYSIS_CONTRACT = "procurement-imported-analysis/1.0"
 SOURCE_SHA256 = "fba22a467e5dd800a0af960930d2ca5e2ecbd9d2bc747e37304867d8d031ae21"
 SOURCE_COUNT = 47128
 START_DATE, END_DATE = "2023-01-01", "2026-06-30"
@@ -171,6 +173,82 @@ def prepare_snapshot(snapshot):
             "history_sha256": hashlib.sha256(canonical.encode("ascii")).hexdigest()}
 
 
+def _imported_line(entry, *, operation=False):
+    keys = ("line_number", "occurrence", "original")
+    _shape(entry, (*keys, "id") if operation else keys)
+    number, occurrence = entry["line_number"], entry["occurrence"]
+    _check(type(number) is int and 1 <= number <= SOURCE_COUNT)
+    # An occurrence cannot exceed the number of source lines preceding it,
+    # including itself. The current day's multiplicity is not in the window.
+    _check(type(occurrence) is int and 1 <= occurrence <= number)
+    if operation:
+        _check(type(entry["id"]) is str and entry["id"] == f"{SOURCE_SHA256}:{number:05d}")
+    # Reuse the original CSV import contract, not the manual receipt contract.
+    row = _raw(entry["original"])
+    _check(START_DATE <= row["order_date"] <= END_DATE)
+    _check(re.fullmatch(r"SUP-[0-9]{3}", row["supplier_id"]))
+    _check(row["unit_price"] < Decimal("1e15"))
+    return row
+
+
+def prepare_imported_snapshot(snapshot):
+    """Prepare trusted SQL source lines without manufacturing a registered receipt.
+
+    Completeness is asserted by the trusted SQL reader and published source;
+    a window hash is not independent proof against an arbitrary caller omitting
+    lines. Scientific identity conflicts deliberately remain preparation errors.
+    """
+    from ml.procurement_v2.batch import MATRIX_FEATURES
+    from ml.procurement_v2.features import prepare_features
+
+    _shape(snapshot, ("contract", "origin", "source_sha256", "source_count", "published",
+                      "operation", "history", "history_count", "window", "snapshot_at"))
+    _check(snapshot["contract"] == IMPORTED_SNAPSHOT_CONTRACT and snapshot["origin"] == "imported")
+    _check(type(snapshot["source_sha256"]) is str and snapshot["source_sha256"] == SOURCE_SHA256
+           and type(snapshot["source_count"]) is int and snapshot["source_count"] == SOURCE_COUNT
+           and snapshot["published"] is True)
+    _instant(snapshot["snapshot_at"])
+    op = snapshot["operation"]
+    current = _imported_line(op, operation=True)
+    cutoff = _day(current["order_date"])
+    _check("2026-01-01" <= current["order_date"] <= END_DATE, "PROC_IMPORTED_PERIOD_INELIGIBLE")
+    start = (cutoff - timedelta(days=90)).isoformat()
+    _shape(snapshot["window"], ("start", "end"))
+    _check(snapshot["window"] == {"start": start, "end": current["order_date"]})
+    history = snapshot["history"]
+    _check(type(history) is list and type(snapshot["history_count"]) is int
+           and len(history) == snapshot["history_count"] < SOURCE_COUNT)
+    projected, counts = [], {}
+    previous_number = 0
+    for entry in history:
+        row = _imported_line(entry)
+        number = entry["line_number"]
+        # Reject reordered or repeated line identities instead of repairing SQL output.
+        _check(number > previous_number and number != op["line_number"])
+        previous_number = number
+        _check(start <= row["order_date"] < current["order_date"])
+        key = (row["po_id"], row["order_date"])
+        counts[key] = counts.get(key, 0) + 1
+        _check(entry["occurrence"] == counts[key])
+        projected.append(row)
+    source = source_identity()
+    coverage = {**{k: source[k] for k in ("source_id", "source_version", "entity_namespace")},
+                "start_date": START_DATE, "end_date": END_DATE, "complete": True}
+    prepared = prepare_features(current, projected, source=source, coverage=coverage)
+    values = [prepared["features"][name] for name in MATRIX_FEATURES]
+    eligible = all(v is not None for v in values)
+    canonical = json.dumps(sorted(history, key=lambda e: e["line_number"]), ensure_ascii=True,
+                           sort_keys=True, separators=(",", ":"))
+    return {"contract": IMPORTED_ANALYSIS_CONTRACT, "action": "analyze-imported",
+            "status": "eligible" if eligible else "unavailable", "operation_origin": "imported",
+            "source_sha256": SOURCE_SHA256, "operation_id": op["id"], "feature_names": list(MATRIX_FEATURES),
+            "values": values if eligible else None, "window": prepared["window"], "coverage": prepared["coverage"],
+            "support": prepared["support"], "diagnostics": prepared["diagnostics"], "unavailability": prepared["unavailability"],
+            "model": None, "score": None, "retrospective": True, "origin": "synthetic",
+            "snapshot_at": snapshot["snapshot_at"], "history_count": len(history),
+            "history_sha256": hashlib.sha256(canonical.encode("ascii")).hexdigest()}
+
+
 def _isolated_environment():
     """Check actual package resolution, not just a possibly misleading cfg line."""
     prefix = Path(sys.prefix).resolve()
@@ -201,9 +279,16 @@ def _artifact():
 
 
 def analyze_snapshot(snapshot):
+    return _analyze_prepared(prepare_snapshot(snapshot))
+
+
+def analyze_imported_snapshot(snapshot):
+    return _analyze_prepared(prepare_imported_snapshot(snapshot))
+
+
+def _analyze_prepared(result):
     from ml.procurement_v2 import calibration
 
-    result = prepare_snapshot(snapshot)
     if result["status"] == "unavailable":
         result["indicator"] = calibration.unavailable_indicator("analysis_unavailable")
         return result

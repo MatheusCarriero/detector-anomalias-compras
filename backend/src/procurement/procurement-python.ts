@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { FEATURES, MODEL } from '../demo/procurement-demo-contract.js';
 import { PROCUREMENT_CONTRACT, PROCUREMENT_SOURCE_SHA256, object } from './procurement-contract.js';
 import type { ProcurementSnapshot } from './procurement-contract.js';
+import type { ImportedSnapshot } from './procurement.repository.js';
 
 const root = fileURLToPath(new URL('../../../',import.meta.url));
 function canonical(v: unknown): string {
@@ -15,22 +16,36 @@ function canonical(v: unknown): string {
   if (v && typeof v==='object') return `{${Object.keys(v).sort().map(k=>`${JSON.stringify(k)}:${canonical((v as Record<string,unknown>)[k])}`).join(',')}}`;
   return JSON.stringify(v).replace(/[\u007f-\uffff]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
 }
-function parse(stdout: string, snapshot: ProcurementSnapshot) {
+function validateAnalysis(value: unknown, id: string, imported: boolean, snapshot?: ProcurementSnapshot | ImportedSnapshot) {
   try {
-    const r=object(JSON.parse(stdout),['contract','action','status','source_sha256','operation_id','feature_names','values','window','coverage','support','diagnostics',
-      'unavailability','model','score','indicator','retrospective','origin','snapshot_at','history_count','history_sha256']);
-    const hash=createHash('sha256').update(canonical([...snapshot.history].sort((a,b)=>a.line_number-b.line_number)),'ascii').digest('hex');
-    if (r.contract!==PROCUREMENT_CONTRACT || r.action!=='analyze' || !['available','unavailable'].includes(String(r.status))
-      || r.source_sha256!==PROCUREMENT_SOURCE_SHA256 || r.operation_id!==snapshot.operation.id || r.retrospective!==true || r.origin!=='synthetic'
-      || r.snapshot_at!==snapshot.snapshot_at || r.history_count!==snapshot.history_count || r.history_sha256!==hash
+    const r=object(value,['contract','action','status','source_sha256','operation_id','feature_names','values','window','coverage','support','diagnostics',
+      'unavailability','model','score','indicator','retrospective','origin','snapshot_at','history_count','history_sha256',
+      ...(imported ? ['operation_origin'] : [])]);
+    const hash=snapshot ? createHash('sha256').update(canonical([...snapshot.history].sort((a,b)=>a.line_number-b.line_number)),'ascii').digest('hex') : undefined;
+    if (r.contract!==(imported?'procurement-imported-analysis/1.0':PROCUREMENT_CONTRACT)
+      || r.action!==(imported?'analyze-imported':'analyze') || (imported && r.operation_origin!=='imported')
+      || (r.status!=='available' && r.status!=='unavailable')
+      || r.source_sha256!==PROCUREMENT_SOURCE_SHA256 || r.operation_id!==id || r.retrospective!==true || r.origin!=='synthetic'
+      || (snapshot && (r.snapshot_at!==snapshot.snapshot_at || r.history_count!==snapshot.history_count || r.history_sha256!==hash))
       || JSON.stringify(r.feature_names)!==JSON.stringify(FEATURES)) throw Error();
     const window=object(r.window,['start','end','end_exclusive']);
-    if(window.start!==snapshot.window.start || window.end!==snapshot.window.end || window.end_exclusive!==true) throw Error();
+    if(window.end_exclusive!==true || (snapshot && (window.start!==snapshot.window.start || window.end!==snapshot.window.end))) throw Error();
+    if(imported) {
+      if(typeof r.snapshot_at!=='string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(r.snapshot_at)
+        || new Date(r.snapshot_at).toISOString()!==r.snapshot_at || typeof r.history_sha256!=='string'
+        || !/^[0-9a-f]{64}$/.test(r.history_sha256) || r.history_sha256.length!==64
+        || typeof r.history_count!=='number' || !Number.isSafeInteger(r.history_count) || r.history_count<0 || r.history_count>=47128
+        || typeof window.end!=='string' || !/^\d{4}-\d{2}-\d{2}$/.test(window.end)
+        || window.end<'2026-01-01' || window.end>'2026-06-30'
+        || new Date(window.end).toISOString().slice(0,10)!==window.end) throw Error();
+      const start=new Date(window.end); start.setUTCDate(start.getUTCDate()-90);
+      if(window.start!==start.toISOString().slice(0,10)) throw Error();
+    }
     const support=object(r.support,['window','item','supplier','supplier_item','business_unit']);
-    if(Object.values(support).some(v=>!Number.isSafeInteger(v)||Number(v)<0||Number(v)>snapshot.history_count) || support.window!==snapshot.history_count) throw Error();
+    if(Object.values(support).some(v=>!Number.isSafeInteger(v)||Number(v)<0||Number(v)>Number(r.history_count)) || support.window!==r.history_count) throw Error();
     const coverage=object(r.coverage,['start_date','end_date','complete','status']);
     if(coverage.start_date!=='2023-01-01'||coverage.end_date!=='2026-06-30'||coverage.complete!==true
-      || coverage.status!==(snapshot.window.start<'2023-01-01'?'partial_window':'complete')) throw Error();
+      || coverage.status!==(String(window.start)<'2023-01-01'?'partial_window':'complete')) throw Error();
     const reasons=object(r.unavailability,['price_to_item_median_90d','price_iqr_distance_90d','item_price_relative_iqr_90d',
       'quantity_to_item_median_90d','total_to_item_median_90d','price_to_supplier_item_median_90d','supplier_lines_90d','supplier_item_lines_90d','business_unit_lines_90d']);
     if(!reasons || typeof reasons!=='object' || Array.isArray(reasons) || Object.values(reasons).some(v=>v!==null&&(typeof v!=='string'||!['partial_window','insufficient_history','zero_iqr','zero_denominator','missing_history'].includes(v)))) throw Error();
@@ -62,6 +77,7 @@ function parse(stdout: string, snapshot: ProcurementSnapshot) {
         || reference.calibration_id!=='procurement_v2_if_validation_2025_percentile_v1'
         || reference.period_start!=='2025-01-01' || reference.period_end_exclusive!=='2026-01-01'
         || !Number.isSafeInteger(reference.sample_count) || Number(reference.sample_count)<1000
+        || (imported && reference.sample_count!==13386)
         || reference.blind_holdout!==false || reference.previously_explored!==true
         || reference.source_sha256!==PROCUREMENT_SOURCE_SHA256 || reference.model_sha256!==model.sha256) throw Error();
     } else if(indicator.status==='unavailable') {
@@ -73,15 +89,29 @@ function parse(stdout: string, snapshot: ProcurementSnapshot) {
     return r;
   } catch { throw Error('PROC_ANALYSIS_INVALID'); }
 }
+// The proxy can verify the public scientific contract, but only the API has
+// the trusted snapshot needed to recompute the historical hash and association.
+export function readRegisteredAnalysis(value: unknown, id: string) {
+  return validateAnalysis(value,id,false);
+}
+export function readImportedAnalysis(value: unknown, id: string) {
+  return validateAnalysis(value,id,true);
+}
 @Injectable()
 export class ProcurementPython implements OnModuleDestroy {
   private child?: ChildProcess;
   private stopping=false;
   private abort?: (code:string)=>void;
   async run(snapshot: ProcurementSnapshot): Promise<Record<string,unknown>> {
+    return this.execute(snapshot,false);
+  }
+  async runImported(snapshot: ImportedSnapshot): Promise<Record<string,unknown>> {
+    return this.execute(snapshot,true);
+  }
+  private async execute(snapshot: ProcurementSnapshot | ImportedSnapshot, imported: boolean): Promise<Record<string,unknown>> {
     if(this.stopping) throw Error('PROC_ANALYSIS_UNAVAILABLE');
     if(this.child) throw Error('PROC_BUSY');
-    const input=JSON.stringify({contract:PROCUREMENT_CONTRACT,action:'analyze',snapshot});
+    const input=JSON.stringify({contract:PROCUREMENT_CONTRACT,action:imported?'analyze-imported':'analyze',snapshot});
     if(Buffer.byteLength(input)>16*1024*1024) throw Error('PROC_ANALYSIS_INVALID');
     const env:NodeJS.ProcessEnv={};
     for(const key of ['SystemRoot','WINDIR','TEMP','TMP']) if(process.env[key]) env[key]=process.env[key];
@@ -95,7 +125,7 @@ export class ProcurementPython implements OnModuleDestroy {
           {cwd:root,shell:false,windowsHide:true,env,encoding:'utf8',maxBuffer:65536,killSignal:'SIGKILL'},(error,stdout,stderr)=>{
             if(settled) return;
             if(error||stderr||Buffer.byteLength(stdout)>65536) return rejectSafe('PROC_ANALYSIS_UNAVAILABLE');
-            try{const result=parse(stdout,snapshot);settled=true;resolve(result);}catch{rejectSafe('PROC_ANALYSIS_INVALID');}
+            try{const result=validateAnalysis(JSON.parse(stdout),snapshot.operation.id,imported,snapshot);settled=true;resolve(result);}catch{rejectSafe('PROC_ANALYSIS_INVALID');}
           });
         const current=this.child;
         current.once('close',()=>{clearTimeout(timer);if(this.child===current){this.child=undefined;this.abort=undefined;}rejectSafe('PROC_ANALYSIS_UNAVAILABLE');});

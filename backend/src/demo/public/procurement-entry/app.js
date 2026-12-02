@@ -208,10 +208,10 @@
         el['indicator-context'].textContent = 'O score bruto foi calculado, mas a distribuição de referência não pôde ser validada. Nenhum percentil foi inventado.';
       }
       appendDetails(el['model-details'], [['Modelo', d.model.id], ['SHA-256 do modelo', d.model.sha256], ['SHA-256 do histórico consultado', d.history_sha256], ['Snapshot (UTC)', d.snapshot_at]]);
-      message('analysis-status', 'Análise retrospectiva concluída sobre fonte sintética. O indicador é um percentil estatístico, não uma probabilidade ou decisão automática.', 'success');
+      message('analysis-status', 'Análise retrospectiva concluída e armazenada sobre fonte sintética. O indicador é um percentil estatístico, não uma probabilidade ou decisão automática.', 'success');
     } else {
       el.result.hidden = true; const reasons = [...new Set(FEATURES.map(f => d.unavailability[f]).filter(Boolean))];
-      message('analysis-status', `Análise indisponível: ${reasons.map(r => reasonLabels[r] || 'referência estatística indisponível').join('; ')}. Nenhum score foi calculado.`, 'pending');
+      message('analysis-status', `Análise indisponível: ${reasons.map(r => reasonLabels[r] || 'referência estatística indisponível').join('; ')}. Nenhum score foi calculado. Resultado armazenado.`, 'pending');
     }
   }
   function renderHistory(d) {
@@ -241,7 +241,7 @@
       if (closed || token !== generation || confirmed?.id !== id) return;
       if (status !== 200) throw Error('INVALID_RESPONSE');
       if (action === 'analysis') renderAnalysis(data); else renderHistory(data);
-    } catch (error) { if (!closed && token === generation) message('analysis-status', `${errorMessage(error)} O recibo do cadastro não foi alterado.`, 'error'); }
+    } catch (error) { if (!closed && token === generation) message('analysis-status', `${errorMessage(error)} O recibo do cadastro não foi alterado.${action === 'analysis' ? ' Gravação não confirmada; consulte a última análise no histórico antes de repetir.' : ''}`, 'error'); }
     finally { busy = false; if (!closed) controls(); }
   }
   el.item.addEventListener('change', () => { if (!pending && !busy) suppliers(); });

@@ -33,10 +33,11 @@ def _request(stdin, args):
     if len(payload) > INPUT_LIMIT or args:
         raise ValueError("limit")
     req = json.loads(payload, object_pairs_hook=_pairs, parse_constant=lambda _: (_ for _ in ()).throw(ValueError()))
-    if type(req) is not dict or req.get("contract") != CONTRACT or req.get("action") not in ("import-source", "analyze"):
+    if type(req) is not dict or req.get("contract") != CONTRACT or req.get("action") not in ("import-source", "analyze", "analyze-imported"):
         raise ValueError("contract")
-    keys = {"contract", "action"} | ({"snapshot"} if req["action"] == "analyze" else set())
-    if set(req) != keys or (req["action"] == "analyze" and type(req["snapshot"]) is not dict):
+    analysis = req["action"] in ("analyze", "analyze-imported")
+    keys = {"contract", "action"} | ({"snapshot"} if analysis else set())
+    if set(req) != keys or (analysis and type(req["snapshot"]) is not dict):
         raise ValueError("fields")
     return req
 
@@ -56,7 +57,12 @@ def main(stdin=None, stdout=None, args=()):
             sys.path.insert(0, root)
         with contextlib.redirect_stdout(_Discard()), contextlib.redirect_stderr(_Discard()):
             from ml.procurement_v2 import integrated
-            result = integrated.import_source() if req["action"] == "import-source" else integrated.analyze_snapshot(req["snapshot"])
+            if req["action"] == "import-source":
+                result = integrated.import_source()
+            elif req["action"] == "analyze-imported":
+                result = integrated.analyze_imported_snapshot(req["snapshot"])
+            else:
+                result = integrated.analyze_snapshot(req["snapshot"])
         encoded = json.dumps(result, ensure_ascii=True, allow_nan=False, sort_keys=True, separators=(",", ":"))
         exit_code = 0
     except Exception:  # noqa: BLE001 -- CLI boundary: never expose library paths or model errors.

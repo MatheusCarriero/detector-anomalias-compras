@@ -3,31 +3,95 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="MVP acadêmico local: análise de faturas Invoice V1, Procurement V2 e cadastro de compras sintéticas em BRL, em módulos independentes.">
+    <meta name="description" content="Plataforma acadêmica Procurement V2: cadastro de compras sintéticas e análise histórica de atipicidade.">
     <title>Plataforma de Compras · Detector Inteligente de Anomalias em Compras</title>
     <link rel="stylesheet" href="/demo/assets/style.css">
     <link rel="stylesheet" href="/demo/assets/site.css">
     <script src="/demo/assets/navigation.js" defer></script>
-    <script src="/demo/assets/app.js" defer></script>
-    <script src="/demo/assets/purchase.js" defer></script>
+    <script src="/demo/assets/procurement-dashboard.js" defer></script>
+    <script src="/demo/assets/procurement-history.js" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#conteudo">Ir para o conteúdo</a>
     <aside id="sidebar" class="sidebar" aria-label="Navegação principal">
       <a class="brand" href="/#visao-geral"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h3l3 13h11l3-10H6"/><circle cx="9" cy="21" r="1"/><circle cx="19" cy="21" r="1"/></svg><span><strong>Detector Inteligente de Anomalias em Compras</strong><small>Plataforma de Compras</small></span></a>
       <nav class="module-nav" aria-label="Módulos do projeto">
-        <a id="navigation-overview" href="/#visao-geral" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7v10H4V10m5 10v-7h6v7"/></svg><span>Visão geral</span></a>
+        <a id="navigation-overview" href="/#visao-geral"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7v10H4V10m5 10v-7h6v7"/></svg><span>Visão geral</span></a>
         <p class="nav-group">Gestão de Compras</p>
-        <a id="navigation-purchases" href="/#compras"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M12 7v10M7 12h10"/></svg><span>Nova compra</span></a>
+        <a id="navigation-purchases" href="/demo/procurement-new"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M12 7v10M7 12h10"/></svg><span>Nova compra</span></a>
         <a id="navigation-history" href="/#historico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 8h10M8 12h10M8 16h10M6 8h.1M6 12h.1M6 16h.1"/></svg><span>Histórico de compras</span></a>
         <p class="nav-group">Inteligência Artificial</p>
-        <a id="navigation-invoice" href="/#invoice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 3H5v18h8M13 3v6h6l-6-6Z"/><circle cx="16" cy="15" r="4"/><path d="m19 18 3 3M8 12h3M8 16h2"/></svg><span>Análise de faturas</span></a>
-        <a id="navigation-procurement" href="/demo/procurement-v2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V13h4v8M10 21V8h4v13M16 21V3h4v18"/></svg><span>Análise histórica</span></a>
-        <a href="/demo/procurement-new"><span>Nova operação Procurement</span></a>
+        <a id="navigation-procurement" href="/demo/procurement-v2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V13h4v8M10 21V8h4v13M16 21V3h4v18"/></svg><span>Análise de risco</span></a>
       </nav>
       <div class="sidebar-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 8 10-5 10 5-10 5L2 8Zm4 2v7q6 5 12 0v-7M22 8v8"/></svg><p>Ambiente acadêmico<small>Dados sintéticos · uso local</small></p></div>
     </aside>
     <header class="topbar"><button id="menu-toggle" class="menu-toggle" type="button" aria-controls="sidebar" aria-expanded="false">☰ <span>Menu</span></button><p>Plataforma de Compras <span aria-hidden="true">/</span> <strong id="screen-title">Visão geral</strong></p><span class="academic-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 8 10-5 10 5-10 5L2 8Zm4 2v7q6 5 12 0v-7M22 8v8"/></svg>Demo acadêmica</span></header>
+    <main id="conteudo" class="workspace" tabindex="-1">
+      <noscript><p class="purchase-boundary">Ative o JavaScript para alternar as telas e utilizar as funcionalidades da plataforma.</p></noscript>
+      <section id="overview" class="screen" aria-labelledby="overview-title" tabindex="-1">
+        <div class="screen-heading"><p class="eyebrow">Procurement V2 · Painel principal</p><h1 id="overview-title">Visão geral</h1><p>Cadastre compras no universo sintético Procurement e explore a análise de atipicidade.</p></div>
+        <div class="overview-modules">
+          <article class="panel module-card"><div><h2>Gestão de Compras</h2><p>Prepare uma compra retrospectiva com o catálogo da fonte Procurement V2. O cadastro e a análise são ações independentes.</p><div class="card-links"><a href="/demo/procurement-new">Nova compra →</a><a href="/#historico">Histórico de compras →</a></div></div></article>
+          <article class="panel module-card"><div><h2>Inteligência Artificial</h2><p>Explore as operações de referência autorizadas, consulte o histórico anterior e solicite a análise quando houver suporte suficiente.</p><div class="card-links"><a href="/demo/procurement-v2">Análise de risco →</a></div></div></article>
+        </div>
+        <h2 class="quick-heading">Disponibilidade da plataforma</h2>
+        <section class="panel" aria-labelledby="dashboard-availability-title">
+  <div class="results-heading">
+    <h2 id="dashboard-availability-title">Indicadores de compras</h2>
+    <button id="proc-dashboard-refresh" class="purchase-secondary" type="button">
+      Atualizar indicadores
+    </button>
+  </div>
+  <p id="proc-dashboard-status" class="run-status" role="status" aria-live="polite">
+    Aguardando consulta.
+  </p>
+  <div class="proc-dashboard-grid">
+    <article class="proc-dashboard-metric"><span>Total de registros</span><strong id="proc-dashboard-total">?</strong></article>
+<article class="proc-dashboard-metric"><span>Registros importados</span><strong id="proc-dashboard-imported">?</strong></article>
+<article class="proc-dashboard-metric"><span>Compras cadastradas</span><strong id="proc-dashboard-registered">?</strong></article>
+<article class="proc-dashboard-metric"><span>Análises realizadas</span><strong id="proc-dashboard-analyses">?</strong></article>
+<article class="proc-dashboard-metric"><span>Compras distintas analisadas</span><strong id="proc-dashboard-distinct">?</strong></article>
+<article class="proc-dashboard-metric"><span>Análises disponíveis</span><strong id="proc-dashboard-available">?</strong></article>
+  </div>
+  <h3>Análises por origem</h3>
+  <div class="proc-dashboard-distribution">
+    <label>Compras importadas <strong id="proc-dashboard-analysis-imported">?</strong>
+      <progress id="proc-dashboard-bar-imported" max="100" value="0"></progress>
+    </label>
+    <label>Compras cadastradas <strong id="proc-dashboard-analysis-registered">?</strong>
+      <progress id="proc-dashboard-bar-registered" max="100" value="0"></progress>
+    </label>
+  </div>
+  <p>Análises indisponíveis: <strong id="proc-dashboard-unavailable">?</strong></p>
+  <p class="dashboard-boundary">Cada execução armazenada conta como uma análise. Consultar indicadores não executa o modelo.</p>
+</section>
+        <p class="dashboard-boundary">Ambiente acadêmico com dados sintéticos e moeda da fonte não identificada. A análise descreve atipicidade estatística; não representa probabilidade de fraude nem risco empresarial comprovado.</p>
+      </section>
+      <section id="procurement-history" class="screen" aria-labelledby="procurement-history-title" tabindex="-1" hidden>
+        <div class="screen-heading"><p class="eyebrow">Gestão de Compras · Procurement V2</p><h1 id="procurement-history-title">Histórico de compras</h1><p>Consulte as linhas históricas importadas e as compras cadastradas na plataforma, em uma única visão.</p></div>
+        <section class="panel" aria-label="Consulta unificada de compras">
+          <div class="proc-history-filters">
+            <label for="proc-history-origin">Origem<select id="proc-history-origin"><option value="all">Todas</option><option value="imported">Importadas</option><option value="registered">Cadastradas</option></select></label>
+            <label for="proc-history-date-from">Data comercial inicial<input id="proc-history-date-from" type="date"></label>
+            <label for="proc-history-date-to">Data comercial final<input id="proc-history-date-to" type="date"></label>
+            <label for="proc-history-item">Material (nome exato)<input id="proc-history-item" type="text" maxlength="200"></label>
+            <label for="proc-history-supplier-id">Fornecedor (identificador)<input id="proc-history-supplier-id" type="text" maxlength="7" placeholder="SUP-016"></label>
+            <label for="proc-history-business-unit">Unidade de negócio (nome exato)<input id="proc-history-business-unit" type="text" maxlength="200"></label>
+            <label class="proc-history-search-field" for="proc-history-search">Pesquisa global<input id="proc-history-search" type="search" maxlength="200" aria-describedby="proc-history-search-help" placeholder="Material, fornecedor ou unidade de negócio"></label>
+          </div>
+          <p id="proc-history-search-help" class="dashboard-boundary">Os filtros são combinados. A pesquisa consulta toda a base por material, identificador do fornecedor ou unidade de negócio. Clique em consultar para aplicar os filtros.</p>
+          <div class="proc-history-actions"><button id="proc-history-load" class="purchase-secondary" type="button">Consultar / aplicar filtros</button><button id="proc-history-clear" class="purchase-secondary" type="button">Limpar filtros</button></div>
+          <p id="proc-history-status" class="run-status" role="status" aria-live="polite">Clique em consultar para carregar o histórico.</p>
+          <p class="dashboard-boundary">Dados sintéticos. Unidade monetária da fonte não identificada; não são BRL e não há conversão. Consultar o histórico ou os detalhes não executa inferência.</p>
+          <p id="proc-history-count" role="status" aria-live="polite">Nenhuma consulta realizada.</p>
+          <div class="dashboard-table" role="region" aria-label="Histórico unificado de compras" tabindex="0"><table><caption>Data comercial decrescente; desempates conforme a API</caption><thead><tr><th scope="col">Data comercial</th><th scope="col">Origem</th><th scope="col">Material</th><th scope="col">Fornecedor</th><th scope="col">Unidade de negócio</th><th scope="col">Quantidade</th><th scope="col">Preço unitário</th><th scope="col">Valor total</th><th scope="col">Ação</th></tr></thead><tbody id="proc-history-rows"></tbody></table></div>
+          <div class="proc-history-actions"><button id="proc-history-previous" class="purchase-secondary" type="button" disabled>Página anterior</button><button id="proc-history-more" class="purchase-secondary" type="button" disabled>Próxima página</button></div>
+        </section>
+        <section id="proc-history-details" class="panel receipt-details" tabindex="-1" aria-labelledby="proc-history-detail-title" hidden><div class="results-heading"><h2 id="proc-history-detail-title">Detalhes da compra</h2><button id="proc-history-close" class="purchase-secondary" type="button">Fechar detalhes</button></div><p id="proc-history-detail-status" role="status" aria-live="polite"></p><dl id="proc-history-detail-values"></dl><div id="proc-history-analysis-panel" hidden><h3>Análise individual da compra</h3><p class="dashboard-boundary">Análise retrospectiva, com dados sintéticos e janela anterior de 90 dias. Para registros importados, disponível de 01/01/2026 a 30/06/2026, conforme o suporte histórico. O indicador é um percentil de atipicidade, não uma probabilidade de fraude. Cada nova análise solicitada é armazenada. Consulte a última análise salva sem executar o modelo novamente. Valores na unidade monetária não identificada da fonte.</p><button id="proc-history-analyze" class="purchase-secondary" type="button" disabled>Analisar compra</button> <button id="proc-history-latest" class="purchase-secondary" type="button" disabled>Consultar última análise salva</button><p id="proc-history-analysis-status" class="run-status" role="status" aria-live="polite"></p><dl id="proc-history-analysis-values"></dl></div></section>
+      </section>
+    </main>
+    <!-- Legacy presentation retained inertly; its scripts are not loaded by the platform. -->
+    <template id="legacy-dashboard">
     <main id="conteudo" class="workspace">
       <noscript><p class="purchase-boundary">Ative o JavaScript para navegar entre as telas e utilizar a demonstração.</p></noscript>
 <section id="overview" class="screen" aria-labelledby="overview-title" tabindex="-1">
@@ -264,6 +328,7 @@
         <section id="purchase-history-details" class="panel receipt-details" tabindex="-1" aria-labelledby="history-details-title" hidden><div class="results-heading"><h2 id="history-details-title">Detalhes da compra</h2><button id="purchase-details-close" class="purchase-secondary" type="button">Fechar detalhes</button></div><dl id="purchase-history-detail-values" class="detail-grid"></dl><p class="purchase-boundary">Análise por IA indisponível: compras manuais em BRL não possuem compatibilidade científica comprovada com a Procurement V2.</p></section>
       </section>
     </main>
-    <footer class="site-footer"><span>Projeto acadêmico individual · ambiente local</span><span>Dados sintéticos · módulos independentes · revisão humana</span></footer>
+    </template>
+    <footer class="site-footer"><span>Projeto acadêmico individual · ambiente local</span><span>Procurement V2 · dados sintéticos · revisão humana</span></footer>
   </body>
 </html>

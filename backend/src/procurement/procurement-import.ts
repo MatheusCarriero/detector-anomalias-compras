@@ -1,13 +1,15 @@
 import { isDeepStrictEqual } from 'node:util';
 import { P4_COMPARABILITY_MIGRATIONS } from '../purchases/purchase-provisioning.js';
-import { PROCUREMENT_MIGRATION } from './procurement-migration.js';
+import { procurementMigrations } from './procurement-migration.js';
+import type { ProcurementProfile } from './procurement-migration.js';
 import { validateProcurementPermissions } from './procurement-permissions.js';
 import { PROCUREMENT_CONTRACT, PROCUREMENT_SOURCE_SHA256 } from './procurement-contract.js';
 import type { ImportedRow } from './procurement-contract.js';
 export interface ImportDocument {contract:string;action:string;source_sha256:string;row_count:number;start_date:string;end_date:string;rows:ImportedRow[]}
 export interface ImportClient {query(sql:string,values?:unknown[]):Promise<{rows:Record<string,unknown>[]}>}
 function check(ok:unknown,code='INTEGRITY'):asserts ok {if(!ok)throw Error('PROC_IMPORT_'+code);}
-export async function importProcurement(client:ImportClient,document:ImportDocument){
+export async function importProcurement(client:ImportClient,document:ImportDocument,profile:ProcurementProfile='integrated-v1'){
+  const expected=[...P4_COMPARABILITY_MIGRATIONS,...procurementMigrations(profile)];
   check(document.contract===PROCUREMENT_CONTRACT&&document.action==='import-source'&&document.source_sha256===PROCUREMENT_SOURCE_SHA256
     &&document.row_count===47128&&document.rows.length===47128&&document.start_date==='2023-01-01'&&document.end_date==='2026-06-30','SOURCE');
   check(document.rows.every((row,index)=>row.line_number===index+1&&Number.isInteger(row.occurrence)&&row.occurrence>0),'SOURCE');
@@ -25,12 +27,11 @@ export async function importProcurement(client:ImportClient,document:ImportDocum
       &&Number(who[0].version)>=180000&&Number(who[0].version)<190000,'TARGET');
     const migrations=(await client.query(`/* procurement:migrations */ SELECT migration_name,checksum,rolled_back_at IS NOT NULL rolled_back,
       finished_at IS NOT NULL AND rolled_back_at IS NULL AND applied_steps_count=1 complete FROM app._prisma_migrations`)).rows;
-    const expected=[...P4_COMPARABILITY_MIGRATIONS,PROCUREMENT_MIGRATION];
     check(migrations.every(r=>expected.some(e=>e.name===r.migration_name)&&typeof r.rolled_back==='boolean'&&(!r.rolled_back||r.complete===false)),'MIGRATIONS');
     const active=migrations.filter(r=>!r.rolled_back);
-    check(active.length===4&&expected.every(e=>{const rows=active.filter(r=>r.migration_name===e.name);
+    check(active.length===expected.length&&expected.every(e=>{const rows=active.filter(r=>r.migration_name===e.name);
       return rows.length===1&&rows[0].complete===true&&[e.hash,e.crlfHash].includes(String(rows[0].checksum));}),'MIGRATIONS');
-    check(await validateProcurementPermissions(client),'PERMISSION');
+    check(await validateProcurementPermissions(client,profile),'PERMISSION');
     await client.query("SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('procurement-import-v1',0))");
     const existing=(await client.query('/* procurement:source */ SELECT published FROM procurement.source_version WHERE sha256=$1',[PROCUREMENT_SOURCE_SHA256])).rows;
     if(existing.length){
