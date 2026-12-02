@@ -1,4 +1,4 @@
-/* Unified history; explicit, non-persisted analysis of registered operations only. */
+/* Unified history; explicit, non-persisted analysis of eligible operations. */
 (() => {
   'use strict';
   const BASE = '/demo/procurement-integrated/history';
@@ -154,11 +154,15 @@
   const reasons = { partial_window: 'Janela histórica incompleta', insufficient_history: 'Histórico insuficiente', zero_iqr: 'Intervalo interquartil zero', zero_denominator: 'Denominador zero', missing_history: 'Histórico ausente' };
   const finite = n => typeof n === 'number' && Number.isFinite(n);
   const num = n => String(n).replace('.', ',');
+  const eligible = op => op && identity(op.origin, op.id) && historicalDate(op.order_date)
+    && (op.origin === 'registered' || op.order_date >= '2026-01-01');
   function analysisPairs(d, op) {
-    if (!exact(d, ['contract','action','status','source_sha256','operation_id','feature_names','values','window','coverage','support','diagnostics','unavailability','model','score','indicator','retrospective','origin','snapshot_at','history_count','history_sha256'])
-      || d.contract !== analysisContract || d.action !== 'analyze' || d.source_sha256 !== SOURCE || d.operation_id !== op.id || d.origin !== 'synthetic' || d.retrospective !== true
-      || !timestamp(d.snapshot_at) || d.snapshot_at < op.recorded_at || typeof d.history_sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(d.history_sha256)
-      || !Number.isSafeInteger(d.history_count) || d.history_count < 0 || d.history_count > SOURCE_ROWS || !['available','unavailable'].includes(d.status)
+    const imported = op.origin === 'imported';
+    if (!exact(d, ['contract','action','status','source_sha256','operation_id','feature_names','values','window','coverage','support','diagnostics','unavailability','model','score','indicator','retrospective','origin','snapshot_at','history_count','history_sha256', ...(imported ? ['operation_origin'] : [])])
+      || d.contract !== (imported ? 'procurement-imported-analysis/1.0' : analysisContract)
+      || d.action !== (imported ? 'analyze-imported' : 'analyze') || (imported && d.operation_origin !== 'imported') || d.source_sha256 !== SOURCE || d.operation_id !== op.id || d.origin !== 'synthetic' || d.retrospective !== true
+      || !timestamp(d.snapshot_at) || (!imported && d.snapshot_at < op.recorded_at) || typeof d.history_sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(d.history_sha256)
+      || !Number.isSafeInteger(d.history_count) || d.history_count < 0 || d.history_count > SOURCE_ROWS || (imported && d.history_count >= SOURCE_ROWS) || !['available','unavailable'].includes(d.status)
       || !Array.isArray(d.feature_names) || d.feature_names.length !== features.length || features.some((k,i) => d.feature_names[i] !== k)) invalid();
     const start = new Date(op.order_date); start.setUTCDate(start.getUTCDate() - 90);
     const w = d.window, c = d.coverage, s = d.support, u = d.unavailability, i = d.indicator;
@@ -197,12 +201,15 @@
     el['analysis-panel'].hidden = true; el['analyze'].disabled = true; el['analysis-status'].textContent = ''; el['analysis-values'].replaceChildren();
   }
   async function analyze() {
-    if (closed || busy || analyzing || !selectedOperation || !uuid(selectedOperation.id)) return;
+    if (closed || busy || analyzing || !eligible(selectedOperation)) return;
     const op = selectedOperation, token = ++analysisVersion, controller = new AbortController(); analysisController = controller; analyzing = true;
     el.analyze.disabled = true; el['analysis-status'].textContent = 'Analisando a compra…'; el['analysis-values'].replaceChildren();
     controllers.add(controller); const timer = setTimeout(() => controller.abort(),45000);
     try {
-      const response = await fetch(`/demo/procurement-integrated/operations/${encodeURIComponent(op.id)}/analysis`, {method:'POST', headers:{'Content-Type':'application/json','X-P4-Local':'p4-purchase/1.0'}, body:'{}', credentials:'omit',cache:'no-store',redirect:'error',signal:controller.signal});
+      const route = op.origin === 'imported'
+        ? `${BASE}/imported/${encodeURIComponent(op.id)}/analysis`
+        : `/demo/procurement-integrated/operations/${encodeURIComponent(op.id)}/analysis`;
+      const response = await fetch(route, {method:'POST', headers:{'Content-Type':'application/json','X-P4-Local':'p4-purchase/1.0'}, body:'{}', credentials:'omit',cache:'no-store',redirect:'error',signal:controller.signal});
       if (response.status !== 200) throw Error('COMMUNICATION');
       let d; try { d = await response.json(); } catch { invalid(); }
       if (closed || token !== analysisVersion) return;
@@ -222,7 +229,14 @@
         const div = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = label; dd.textContent = String(value); div.appendChild(dt); div.appendChild(dd); el['detail-values'].appendChild(div);
       }
       el['detail-status'].textContent = `Detalhes da compra ${originLabel(selected.origin).toLowerCase()}. Nenhuma análise foi executada ao abrir os detalhes.`;
-      if (selected.origin === 'registered') { selectedOperation = d.operation; el['analysis-panel'].hidden = false; el.analyze.disabled = false; } else { el['detail-status'].textContent += ' Análise de linhas importadas ainda não integrada.'; }
+      const candidate = selected.origin === 'registered'
+        ? { ...d.operation, origin: 'registered' }
+        : { origin: 'imported', id: d.id, order_date: d.original.order_date };
+      if (eligible(candidate)) {
+        selectedOperation = candidate; el['analysis-panel'].hidden = false; el.analyze.disabled = false;
+      } else {
+        el['detail-status'].textContent += ' Análise disponível somente para registros importados entre 01/01/2026 e 30/06/2026.';
+      }
     } catch (error) { if (!closed && token === detailVersion) el['detail-status'].textContent = errorText(error); }
   }
   function changed() { if (current && dirty()) status('Filtros alterados. Consulte para aplicá-los; os resultados exibidos ainda usam os filtros anteriores.'); controls(); }
