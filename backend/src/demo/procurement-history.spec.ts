@@ -77,7 +77,7 @@ function analysisResult(r=first()[0]) {
   return {contract:'procurement-integrated/1.0',action:'analyze',status:'available',source_sha256:SOURCE,operation_id:r.id,feature_names:names,values:[1,1,0,20,20],window:{start:'2026-04-01',end:r.order_date,end_exclusive:true},coverage:{start_date:'2023-01-01',end_date:'2026-06-30',complete:true,status:'complete'},support:{window:20,item:20,supplier:20,supplier_item:20,business_unit:20},diagnostics:{item:{unit_price:stats,quantity:{...stats,q1:3,median:3,q3:3},line_total:{...stats,q1:0.3,median:0.3,q3:0.3}},supplier_item:{unit_price:stats}},unavailability:Object.fromEntries([...names,'price_iqr_distance_90d','total_to_item_median_90d','price_to_supplier_item_median_90d','supplier_lines_90d'].map(k=>[k,null as string|null])),model,score:0.5835436595600745,indicator:{label:'Indicador de risco estimado (0–100)',value:98.4237262811893,scale:'0-100',method:'empirical_midrank_percentile',status:'available',reason:null,interpretation:'Não representa probabilidade de fraude.',reference:{calibration_id:'procurement_v2_if_validation_2025_percentile_v1',period_start:'2025-01-01',period_end_exclusive:'2026-01-01',sample_count:13386,blind_holdout:false,previously_explored:true,source_sha256:SOURCE,model_sha256:model.sha256}},retrospective:true,origin:'synthetic',snapshot_at:'2026-12-01T04:00:00.000Z',history_count:20,history_sha256:'a'.repeat(64)};
 }
 async function selectedAnalysis(row=0) {const s=setup();await s.load();s.fetch.mockResolvedValueOnce(response(detail(first()[row])));await s.detail(row);return s;}
-it('only analyzes a verified registered detail after explicit action',async()=>{const s=await selectedAnalysis();expect(s.fetch).toHaveBeenCalledTimes(2);expect(s.elements.analyze.disabled).toBe(false);expect(s.elements['analysis-panel'].hidden).toBe(false);s.fetch.mockResolvedValueOnce(response(analysisResult()));await s.elements.analyze.emit();expect(s.fetch.mock.calls[2][0]).toBe(`/demo/procurement-integrated/operations/${first()[0].id}/analysis`);expect(s.fetch.mock.calls[2][1]).toMatchObject({method:'POST',body:'{}',credentials:'omit',headers:{'Content-Type':'application/json','X-P4-Local':'p4-purchase/1.0'}});expect(text(s.elements['analysis-values'])).toContain('98,4');expect(text(s.elements['analysis-values'])).toContain('0,5835436595600745');expect(text(s.elements['analysis-values'])).toContain('01/04/2026');expect(s.elements['analysis-status'].textContent).toContain('não persistido');expect(s.elements.rows.children).toHaveLength(20);});
+it('only analyzes a verified registered detail after explicit action',async()=>{const s=await selectedAnalysis();expect(s.fetch).toHaveBeenCalledTimes(2);expect(s.elements.analyze.disabled).toBe(false);expect(s.elements['analysis-panel'].hidden).toBe(false);s.fetch.mockResolvedValueOnce(response(analysisResult()));await s.elements.analyze.emit();expect(s.fetch.mock.calls[2][0]).toBe(`/demo/procurement-integrated/operations/${first()[0].id}/analysis`);expect(s.fetch.mock.calls[2][1]).toMatchObject({method:'POST',body:'{}',credentials:'omit',headers:{'Content-Type':'application/json','X-P4-Local':'p4-purchase/1.0'}});expect(text(s.elements['analysis-values'])).toContain('98,4');expect(text(s.elements['analysis-values'])).toContain('0,5835436595600745');expect(text(s.elements['analysis-values'])).toContain('01/04/2026');expect(s.elements['analysis-status'].textContent).toContain('Resultado armazenado');expect(s.elements.rows.children).toHaveLength(20);});
 it('never analyzes an unverified detail',async()=>{const s=await selectedAnalysis(5);s.fetch.mockResolvedValueOnce(response(detail(first()[1])));await s.detail(0);await s.elements.analyze.emit();expect(s.fetch).toHaveBeenCalledTimes(3);expect(s.elements.analyze.disabled).toBe(true);expect(s.elements['analysis-panel'].hidden).toBe(true);});
 it('preserves original score when calibration is unavailable',async()=>{const s=await selectedAnalysis();const d=analysisResult();s.fetch.mockResolvedValueOnce(response({...d,indicator:{...d.indicator,status:'unavailable',value:null,reason:'reference_unavailable',reference:null}}));await s.elements.analyze.emit();expect(text(s.elements['analysis-values'])).toContain('0,5835436595600745');expect(text(s.elements['analysis-values'])).not.toContain('98,4');expect(s.elements['analysis-status'].textContent).toContain('indicador indisponível');});
 it('shows insufficient history without inventing a score or percentile',async()=>{const s=await selectedAnalysis();const d=analysisResult();s.fetch.mockResolvedValueOnce(response({...d,status:'unavailable',score:null,model:null,values:null,unavailability:{...d.unavailability,price_to_item_median_90d:'insufficient_history'},indicator:{...d.indicator,status:'unavailable',value:null,reason:'analysis_unavailable',reference:null}}));await s.elements.analyze.emit();expect(text(s.elements['analysis-values'])).toContain('Histórico insuficiente');expect(text(s.elements['analysis-values'])).not.toContain('98,4');expect(s.elements['analysis-status'].textContent).toContain('Nenhum score');});
@@ -101,7 +101,7 @@ it.each(['2026-01-01','2026-03-11','2026-06-30'])('analyzes verified imported de
   const {s,r}=await importedDay(day);expect(s.fetch).toHaveBeenCalledTimes(2);expect(s.elements.analyze.disabled).toBe(false);expect(s.elements['analysis-panel'].hidden).toBe(false);
   s.fetch.mockResolvedValueOnce(response(importedResult(r)));await s.elements.analyze.emit();expect(s.fetch.mock.calls[2][0]).toBe(`${BASE}/imported/${encodeURIComponent(r.id)}/analysis`);
   expect(s.fetch.mock.calls[2][1]).toMatchObject({method:'POST',body:'{}',headers:{'Content-Type':'application/json','X-P4-Local':'p4-purchase/1.0'},credentials:'omit',redirect:'error',cache:'no-store'});
-  expect(text(s.elements['analysis-values'])).toContain('98,4');expect(s.elements['analysis-status'].textContent).toContain('não persistido');
+  expect(text(s.elements['analysis-values'])).toContain('98,4');expect(s.elements['analysis-status'].textContent).toContain('Resultado armazenado');
 });
 it.each(['2023-01-01','2024-12-31','2025-12-31'])('keeps older imported detail visible without inference: %s',async day=>{
   const {s}=await importedDay(day);expect(s.elements['detail-values'].children.length).toBeGreaterThan(0);expect(s.elements['analysis-panel'].hidden).toBe(true);expect(s.elements.analyze.disabled).toBe(true);expect(s.elements['detail-status'].textContent).toContain('01/01/2026');await s.elements.analyze.emit();expect(s.fetch).toHaveBeenCalledTimes(2);
@@ -115,3 +115,43 @@ it('rejects imported contract for registered selection',async()=>{const s=await 
 it('preserves imported score without calibration',async()=>{const s=await selectedAnalysis(5);const d=importedResult();s.fetch.mockResolvedValueOnce(response({...d,indicator:{...d.indicator,status:'unavailable',value:null,reason:'reference_unavailable',reference:null}}));await s.elements.analyze.emit();expect(text(s.elements['analysis-values'])).toContain('0,5835436595600745');expect(s.elements['analysis-status'].textContent).toContain('indicador indisponível');});
 it('shows imported insufficient history without score',async()=>{const s=await selectedAnalysis(5);const d=importedResult();s.fetch.mockResolvedValueOnce(response({...d,status:'unavailable',score:null,values:null,model:null,unavailability:{...d.unavailability,price_to_item_median_90d:'insufficient_history'},indicator:{...d.indicator,status:'unavailable',value:null,reason:'analysis_unavailable',reference:null}}));await s.elements.analyze.emit();expect(text(s.elements['analysis-values'])).toContain('Histórico insuficiente');expect(s.elements['analysis-status'].textContent).toContain('Nenhum score');});
 it('discards late imported analysis on registered selection',async()=>{const s=await selectedAnalysis(5);let finish!:(v:unknown)=>void;s.fetch.mockImplementationOnce(()=>new Promise(r=>{finish=r;}));const pending=s.elements.analyze.emit();await s.elements.analyze.emit();expect(s.fetch).toHaveBeenCalledTimes(3);s.fetch.mockResolvedValueOnce(response(detail(first()[0])));await s.detail(0);expect((s.fetch.mock.calls[2][1] as {signal:AbortSignal}).signal.aborted).toBe(true);finish(response(importedResult()));await pending;expect(s.elements['analysis-values'].children).toHaveLength(0);expect(s.elements.analyze.disabled).toBe(false);});
+
+function latestResult(row=0) {
+  const r=first()[row], d=r.origin==='imported'?importedResult(r):analysisResult(r);
+  return {contract:'procurement-analysis-results/1.0',origin:r.origin,operation_id:r.id,source_sha256:SOURCE,
+    items:[{analysis_id:uuid(1234),recorded_at:'2026-12-02T02:00:00.000Z',response:d}]};
+}
+it.each([0,5])('retrieves saved analysis without POST for row %s',async row=>{
+  const s=await selectedAnalysis(row),r=first()[row];expect(s.elements.latest.disabled).toBe(false);
+  s.fetch.mockResolvedValueOnce(response(latestResult(row)));await s.elements.latest.emit();
+  expect(s.fetch).toHaveBeenCalledTimes(3);
+  expect(s.fetch.mock.calls[2][0]).toBe(`${BASE}/${r.origin}/${encodeURIComponent(r.id)}/analysis/latest`);
+  expect(s.fetch.mock.calls[2][1]).toMatchObject({method:'GET',credentials:'omit',cache:'no-store'});
+  expect(s.fetch.mock.calls[2][1]).not.toHaveProperty('body');
+  expect(text(s.elements['analysis-values'])).toContain('98,4');
+  expect(text(s.elements['analysis-values'])).toContain('2026-12-02T02:00:00.000Z');
+  expect(s.elements['analysis-status'].textContent).toContain('sem nova inferência');
+});
+it('shows empty saved history without triggering inference',async()=>{
+  const s=await selectedAnalysis();s.fetch.mockResolvedValueOnce(response({...latestResult(),items:[]}));await s.elements.latest.emit();
+  expect(s.fetch).toHaveBeenCalledTimes(3);expect(s.elements['analysis-status'].textContent).toContain('Nenhuma análise salva');
+  expect(s.elements['analysis-values'].children).toHaveLength(0);
+});
+it.each(['id','time','origin','rows'])('rejects malformed saved result: %s',async kind=>{
+  const s=await selectedAnalysis(),d=latestResult();
+  if(kind==='id')d.items[0].analysis_id='invalid';if(kind==='time')d.items[0].recorded_at='2023-01-01T00:00:00.000Z';
+  if(kind==='origin')d.origin='imported';if(kind==='rows')d.items.push(d.items[0]);
+  s.fetch.mockResolvedValueOnce(response(d));await s.elements.latest.emit();expect(s.elements['analysis-status'].textContent).toContain('Resposta inválida');
+  expect(s.elements['analysis-values'].children).toHaveLength(0);
+});
+it('blocks simultaneous inference and discards a late saved response on selection change',async()=>{
+  const s=await selectedAnalysis();let finish!:(v:unknown)=>void;s.fetch.mockImplementationOnce(()=>new Promise(r=>{finish=r;}));
+  const pending=s.elements.latest.emit();await s.elements.analyze.emit();expect(s.fetch).toHaveBeenCalledTimes(3);
+  s.fetch.mockResolvedValueOnce(response(detail(first()[5])));await s.detail(5);
+  expect((s.fetch.mock.calls[2][1] as {signal:AbortSignal}).signal.aborted).toBe(true);
+  finish(response(latestResult()));await pending;expect(s.elements['analysis-values'].children).toHaveLength(0);
+});
+it('keeps saved analysis unavailable for ineligible imported periods',async()=>{
+  const {s}=await importedDay('2025-12-31');expect(s.elements.latest.disabled).toBe(true);await s.elements.latest.emit();expect(s.fetch).toHaveBeenCalledTimes(2);
+});
+

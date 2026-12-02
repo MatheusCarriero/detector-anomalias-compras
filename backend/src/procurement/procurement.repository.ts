@@ -1,3 +1,4 @@
+import { readStoredResponse, readSavedAnalysis, readLatestAnalysis } from './procurement-analysis-storage.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { PROCUREMENT_CONTRACT, PROCUREMENT_SOURCE_SHA256, prepareOperation, validUuid, object } from './procurement-contract.js';
@@ -97,6 +98,22 @@ export class ProcurementRepository {
       if (result === null) fail('PROC_NOT_FOUND');
       return readUnifiedDetail(result,identity,readProcurementOperation);
     }, 'read');
+  }
+  saveAnalysis(origin: unknown, id: unknown, input: unknown) {
+    let response: Record<string,unknown>;
+    try { response=readStoredResponse(input,origin,id); }
+    catch { return Promise.resolve(failure(new Error('PROC_INTEGRITY'))); }
+    return this.query(Prisma.sql`SELECT procurement.v1_analysis_save(${JSON.stringify(response)}::jsonb) AS result`,
+      result=>readSavedAnalysis(result,origin,id,response),'write');
+  }
+  latestAnalysis(origin: unknown,id: unknown) {
+    let identity: UnifiedIdentity;
+    try { identity=unifiedIdentity(origin,id); }
+    catch { return Promise.resolve(failure(new Error('PROC_INVALID'))); }
+    return this.query(Prisma.sql`SELECT procurement.v1_analysis_list(${identity.origin}::text,${identity.id}::text,1::integer) AS result`,result=>{
+      if(result===null)fail('PROC_NOT_FOUND');
+      return readLatestAnalysis(result,identity.origin,identity.id);
+    },'read');
   }
   private async query<T>(sql: Prisma.Sql, decode: (value: unknown) => T, access: 'read' | 'write' = 'read'): Promise<ProcurementResult<T>> {
     try {

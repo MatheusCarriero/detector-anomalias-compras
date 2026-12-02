@@ -9,6 +9,7 @@ import { PROCUREMENT_CONTRACT, object, prepareOperation, validUuid } from '../pr
 import { ProcurementHttpError, ProcurementHttpFilter } from '../procurement/procurement-http.js';
 import { parseUnifiedQuery, unifiedIdentity, readUnifiedList, readUnifiedDetail } from '../procurement/procurement-unified-contract.js';
 import { readProcurementOperation } from '../procurement/procurement.repository.js';
+import { readLatestAnalysis } from '../procurement/procurement-analysis-storage.js';
 import { readImportedAnalysis } from '../procurement/procurement-python.js';
 
 function invalid(): never { throw new ProcurementHttpError('PROC_INVALID'); }
@@ -21,6 +22,12 @@ export function procurementRoute(r: Request) {
   const u=new URL(r.originalUrl,'http://127.0.0.1:3001');
   if(u.origin!=='http://127.0.0.1:3001'||u.hash||!u.pathname.startsWith('/demo/procurement-integrated/')) invalid();
   const path=u.pathname.replace('/demo/procurement-integrated','/procurement');
+  const latest=/^\/procurement\/history\/([^/]+)\/([^/]+)\/analysis\/latest$/.exec(path);
+  if(latest) {
+    if(r.method!=='GET'||u.search)invalid();
+    try { unifiedIdentity(decodeURIComponent(latest[1]),decodeURIComponent(latest[2])); } catch { invalid(); }
+    return {path,method:'GET'};
+  }
   const importedAnalysis=/^\/procurement\/history\/imported\/([^/]+)\/analysis$/.exec(path);
   if(importedAnalysis) {
     if(r.method!=='POST'||u.search)invalid();
@@ -73,6 +80,13 @@ function response(value:unknown,status:number,path:string) {
     throw Error();
   }
   const url=new URL(path,'http://127.0.0.1:3002');
+  const latest=/^\/procurement\/history\/([^/]+)\/([^/]+)\/analysis\/latest$/.exec(url.pathname);
+  if(latest) {
+    try {
+      if(status!==200||url.search)throw Error();
+      return readLatestAnalysis(data,decodeURIComponent(latest[1]),decodeURIComponent(latest[2]));
+    } catch { throw new ProcurementHttpError('PROC_INTEGRITY'); }
+  }
   const importedAnalysis=/^\/procurement\/history\/imported\/([^/]+)\/analysis$/.exec(url.pathname);
   if(importedAnalysis) {
     try {
@@ -136,7 +150,7 @@ export class ProcurementIntegratedProxy implements OnModuleDestroy {
 @UseFilters(ProcurementHttpFilter)
 export class ProcurementIntegratedProxyController {
   constructor(@Inject(ProcurementIntegratedProxy)private readonly proxy:ProcurementIntegratedProxy){}
-  @All(['catalog','history','history/:origin/:id','history/imported/:id/analysis','operations','operations/by-key/:key','operations/:id','operations/:id/history','operations/:id/analysis'])
+  @All(['catalog','history','history/:origin/:id','history/imported/:id/analysis','history/:origin/:id/analysis/latest','operations','operations/by-key/:key','operations/:id','operations/:id/history','operations/:id/analysis'])
   async forward(@Req()req:Request,@Res()res:Response){const result=await this.proxy.forward(req);
     res.set({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}).status(result.status).json(result.body);}
 }

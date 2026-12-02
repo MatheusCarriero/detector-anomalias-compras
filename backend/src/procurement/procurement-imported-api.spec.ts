@@ -115,13 +115,20 @@ function request(path=DEMO,options:Partial<Request>={}):Request {
 describe('imported analysis controller',()=>{
   function controller(){const {snapshot,result}=fixture();const importedSnapshot=vi.fn().mockResolvedValue({ok:true,value:snapshot});
     const runImported=vi.fn().mockResolvedValue(result),run=vi.fn(),status=vi.fn();
-    return {snapshot,result,importedSnapshot,runImported,run,status,res:{status} as unknown as Response,
-      instance:new ProcurementController({importedSnapshot} as unknown as ProcurementRepository,{runImported,run} as unknown as ProcurementPython)};}
+    const saveAnalysis=vi.fn().mockResolvedValue({ok:true,value:result});
+    return {snapshot,result,importedSnapshot,runImported,run,status,saveAnalysis,res:{status} as unknown as Response,
+      instance:new ProcurementController({importedSnapshot,saveAnalysis} as unknown as ProcurementRepository,{runImported,run} as unknown as ProcurementPython)};}
   it('exposes only the dedicated POST and calls the imported runner',async()=>{
     const f=controller();expect(Reflect.getMetadata('path',ProcurementController.prototype.analyzeImported)).toBe('history/imported/:id/analysis');
     expect(Reflect.getMetadata('method',ProcurementController.prototype.analyzeImported)).toBe(RequestMethod.POST);
     expect(await f.instance.analyzeImported(ID,request(PATH),f.res)).toEqual(f.result);expect(f.status).toHaveBeenCalledWith(200);
     expect(f.importedSnapshot).toHaveBeenCalledWith(ID);expect(f.runImported).toHaveBeenCalledWith(f.snapshot);expect(f.run).not.toHaveBeenCalled();
+    expect(f.saveAnalysis).toHaveBeenCalledWith('imported',ID,f.result);
+  });
+  it('does not report success when saving fails',async()=>{
+    const f=controller();f.saveAnalysis.mockResolvedValueOnce(err('PROC_STORAGE'));
+    await expect(f.instance.analyzeImported(ID,request(PATH),f.res)).rejects.toMatchObject({status:503});
+    expect(f.status).not.toHaveBeenCalled();
   });
   it.each([null,undefined,[],{extra:1},'{}',42])('rejects nonempty or invalid body %#',async body=>{
     const f=controller();await expect(f.instance.analyzeImported(ID,request(PATH,{body}),f.res)).rejects.toThrow('PROC_INVALID');expect(f.importedSnapshot).not.toHaveBeenCalled();

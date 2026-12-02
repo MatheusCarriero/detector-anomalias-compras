@@ -91,6 +91,9 @@ function validateAnalysis(value: unknown, id: string, imported: boolean, snapsho
 }
 // The proxy can verify the public scientific contract, but only the API has
 // the trusted snapshot needed to recompute the historical hash and association.
+export function readRegisteredAnalysis(value: unknown, id: string) {
+  return validateAnalysis(value,id,false);
+}
 export function readImportedAnalysis(value: unknown, id: string) {
   return validateAnalysis(value,id,true);
 }

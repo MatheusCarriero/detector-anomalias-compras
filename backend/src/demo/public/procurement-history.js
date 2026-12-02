@@ -1,4 +1,4 @@
-/* Unified history; explicit, non-persisted analysis of eligible operations. */
+/* Unified history; explicit analysis and retrieval of saved results. */
 (() => {
   'use strict';
   const BASE = '/demo/procurement-integrated/history';
@@ -6,7 +6,7 @@
   const SOURCE = 'fba22a467e5dd800a0af960930d2ca5e2ecbd9d2bc747e37304867d8d031ae21';
   const SOURCE_ROWS = 47128, START = '2023-01-01', END = '2026-06-30', LIMIT = 20;
   const fields = ['origin', 'date_from', 'date_to', 'item', 'supplier_id', 'business_unit', 'search'];
-  const ids = ['load', 'more', 'previous', 'clear', 'status', 'count', 'rows', 'details', 'detail-status', 'detail-values', 'close', 'origin', 'date-from', 'date-to', 'item', 'supplier-id', 'business-unit', 'search', 'analysis-panel', 'analyze', 'analysis-status', 'analysis-values'];
+  const ids = ['load', 'more', 'previous', 'clear', 'status', 'count', 'rows', 'details', 'detail-status', 'detail-values', 'close', 'origin', 'date-from', 'date-to', 'item', 'supplier-id', 'business-unit', 'search', 'analysis-panel', 'analyze', 'latest', 'analysis-status', 'analysis-values'];
   const el = Object.fromEntries(ids.map(id => [id, document.getElementById(`proc-history-${id}`)]));
   const common = ['contract', 'source_sha256', 'source_origin', 'monetary_unit'];
   const lineKeys = ['origin', 'id', 'order_date', 'item', 'supplier_id', 'business_unit', 'quantity', 'unit_price', 'line_total'];
@@ -198,26 +198,39 @@
   }
   function resetAnalysis() {
     analysisVersion++; analysisController?.abort(); analysisController = undefined; selectedOperation = null; analyzing = false;
-    el['analysis-panel'].hidden = true; el['analyze'].disabled = true; el['analysis-status'].textContent = ''; el['analysis-values'].replaceChildren();
+    el['analysis-panel'].hidden = true; el['analyze'].disabled = true; el.latest.disabled = true; el['analysis-status'].textContent = ''; el['analysis-values'].replaceChildren();
   }
-  async function analyze() {
+  async function analyze(latest = false) {
     if (closed || busy || analyzing || !eligible(selectedOperation)) return;
     const op = selectedOperation, token = ++analysisVersion, controller = new AbortController(); analysisController = controller; analyzing = true;
-    el.analyze.disabled = true; el['analysis-status'].textContent = 'Analisando a compra…'; el['analysis-values'].replaceChildren();
+    el.analyze.disabled = true; el.latest.disabled = true; el['analysis-status'].textContent = latest ? 'Consultando última análise salva…' : 'Analisando a compra…'; el['analysis-values'].replaceChildren();
     controllers.add(controller); const timer = setTimeout(() => controller.abort(),45000);
     try {
-      const route = op.origin === 'imported'
+      const route = latest ? `${BASE}/${op.origin}/${encodeURIComponent(op.id)}/analysis/latest` : op.origin === 'imported'
         ? `${BASE}/imported/${encodeURIComponent(op.id)}/analysis`
         : `/demo/procurement-integrated/operations/${encodeURIComponent(op.id)}/analysis`;
-      const response = await fetch(route, {method:'POST', headers:{'Content-Type':'application/json','X-P4-Local':'p4-purchase/1.0'}, body:'{}', credentials:'omit',cache:'no-store',redirect:'error',signal:controller.signal});
+      const response = await fetch(route, {...(latest ? {method:'GET'} : {method:'POST', headers:{'Content-Type':'application/json','X-P4-Local':'p4-purchase/1.0'}, body:'{}'}), credentials:'omit',cache:'no-store',redirect:'error',signal:controller.signal});
       if (response.status !== 200) throw Error('COMMUNICATION');
       let d; try { d = await response.json(); } catch { invalid(); }
       if (closed || token !== analysisVersion) return;
+      let saved = null;
+      if (latest) {
+        if (!exact(d,['contract','origin','operation_id','source_sha256','items']) || d.contract !== 'procurement-analysis-results/1.0' || d.origin !== op.origin || d.operation_id !== op.id || d.source_sha256 !== SOURCE || !Array.isArray(d.items) || d.items.length > 1) invalid();
+        if (!d.items.length) { el['analysis-status'].textContent = 'Nenhuma análise salva para esta compra.'; return; }
+        saved = d.items[0];
+        if (!exact(saved,['analysis_id','recorded_at','response']) || !uuid(saved.analysis_id) || !timestamp(saved.recorded_at)) invalid();
+        d = saved.response;
+      }
       const result = analysisPairs(d,op);
+      if (saved) {
+        if (saved.recorded_at < d.snapshot_at) invalid();
+        result.pairs.push(['Persistência (UTC)',saved.recorded_at],['Identificador da análise',saved.analysis_id]);
+      }
       for (const [label,value] of result.pairs) { const div = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = label; dd.textContent = String(value); div.appendChild(dt); div.appendChild(dd); el['analysis-values'].appendChild(div); }
-      el['analysis-status'].textContent = result.available ? (result.indicatorAvailable ? 'Análise disponível. Resultado não persistido.' : 'Score disponível; indicador indisponível. Resultado não persistido.') : 'Análise indisponível: não foi possível preparar todas as features. Nenhum score foi produzido.';
-    } catch (error) { if (!closed && token === analysisVersion) el['analysis-status'].textContent = `${errorText(error)} Tente novamente por ação explícita.`; }
-    finally { clearTimeout(timer); controllers.delete(controller); if (token === analysisVersion) { analyzing = false; analysisController = undefined; el.analyze.disabled = false; } }
+      const confirmation = latest ? ' Última análise salva recuperada, sem nova inferência.' : ' Resultado armazenado.';
+      el['analysis-status'].textContent = (result.available ? (result.indicatorAvailable ? 'Análise disponível.' : 'Score disponível; indicador indisponível.') : 'Análise indisponível: não foi possível preparar todas as features. Nenhum score foi produzido.') + confirmation;
+    } catch (error) { if (!closed && token === analysisVersion) el['analysis-status'].textContent = `${errorText(error)} ${latest ? 'Consulte novamente por ação explícita.' : 'Gravação não confirmada. Consulte a última análise salva antes de solicitar outra.'}`; }
+    finally { clearTimeout(timer); controllers.delete(controller); if (token === analysisVersion) { analyzing = false; analysisController = undefined; el.analyze.disabled = false; el.latest.disabled = false; } }
   }
   async function details(selected) {
     if (busy || closed) return; closeDetails(); const token = detailVersion; detailController = new AbortController();
@@ -233,7 +246,7 @@
         ? { ...d.operation, origin: 'registered' }
         : { origin: 'imported', id: d.id, order_date: d.original.order_date };
       if (eligible(candidate)) {
-        selectedOperation = candidate; el['analysis-panel'].hidden = false; el.analyze.disabled = false;
+        selectedOperation = candidate; el['analysis-panel'].hidden = false; el.analyze.disabled = false; el.latest.disabled = false;
       } else {
         el['detail-status'].textContent += ' Análise disponível somente para registros importados entre 01/01/2026 e 30/06/2026.';
       }
@@ -243,7 +256,8 @@
   el.load.addEventListener('click', () => load()); el.more.addEventListener('click', () => load('next')); el.previous.addEventListener('click', () => load('previous'));
   el.clear.addEventListener('click', () => { for (const k of fields) el[k.replaceAll('_', '-')].value = k === 'origin' ? 'all' : ''; changed(); });
   for (const k of fields) { const input = el[k.replaceAll('_', '-')]; input.addEventListener('input', changed); input.addEventListener('change', changed); }
-  el.analyze.addEventListener('click', analyze);
+  el.analyze.addEventListener('click', () => analyze());
+  el.latest.addEventListener('click', () => analyze(true));
   document.addEventListener?.('dashboard:view', event => { if (event.detail?.view !== 'history') closeDetails(); });
   resetAnalysis();
   el.close.addEventListener('click', () => { closeDetails(); el.load.focus(); });
