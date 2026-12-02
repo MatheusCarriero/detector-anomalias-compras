@@ -4,6 +4,12 @@ import { PROCUREMENT_CONTRACT, PROCUREMENT_SOURCE_SHA256, prepareOperation, vali
 import type { ProcurementResult, ProcurementOperation, ProcurementCatalog, ProcurementSnapshot, ProcurementCode, ProcurementCursor } from './procurement-contract.js';
 import { unifiedRequest, unifiedIdentity, readUnifiedList, readUnifiedDetail } from './procurement-unified-contract.js';
 import type { UnifiedRequest, UnifiedList, UnifiedDetail, UnifiedIdentity } from './procurement-unified-contract.js';
+import { PROCUREMENT_UNIFIED_CONTRACT } from './procurement-unified-contract.js';
+
+export interface ImportedSnapshot extends Omit<ProcurementSnapshot, 'operation'> {
+  contract: 'procurement-imported-snapshot/1.0'; origin: 'imported';
+  operation: { id: string; line_number: number; occurrence: number; original: Record<string,string> };
+}
 
 function fail(code: ProcurementCode): never { throw new Error(code); }
 export function readProcurementOperation(value: unknown): ProcurementOperation {
@@ -31,6 +37,53 @@ function failure(error: unknown): ProcurementResult<never> {
 }
 export class ProcurementRepository {
   constructor(private readonly prisma: Pick<PrismaService, 'transaction'>) {}
+  importedSnapshot(id: unknown): Promise<ProcurementResult<ImportedSnapshot>> {
+    let identity: UnifiedIdentity;
+    try { identity = unifiedIdentity('imported',id); } catch { return Promise.resolve(failure(new Error('PROC_INVALID'))); }
+    return this.query(Prisma.sql`SELECT procurement.v1_imported_snapshot(${identity.id}::text) AS result`, value => {
+      if (value === null) fail('PROC_NOT_FOUND');
+      const r = object(value,['contract','origin','source_sha256','source_count','published','operation','history','history_count','window','snapshot_at']);
+      if (r.contract !== 'procurement-imported-snapshot/1.0' || r.origin !== 'imported'
+        || r.source_sha256 !== PROCUREMENT_SOURCE_SHA256 || r.source_count !== 47128 || r.published !== true) fail('PROC_INTEGRITY');
+      const op = object(r.operation,['id','line_number','occurrence','original']);
+      if (op.id !== identity.id) fail('PROC_INTEGRITY');
+      const readLine = (entry: Record<string,unknown>, lineId: string) => {
+        readUnifiedDetail({contract:PROCUREMENT_UNIFIED_CONTRACT,source_sha256:r.source_sha256,
+          source_origin:'synthetic',monetary_unit:'unspecified_source_unit',origin:'imported',id:lineId,
+          line_number:entry.line_number,occurrence:entry.occurrence,original:entry.original},
+        unifiedIdentity('imported',lineId),readProcurementOperation);
+        if (Number(entry.occurrence) > Number(entry.line_number)) fail('PROC_INTEGRITY');
+        const original = entry.original as Record<string,string>;
+        // The unified history accepts PostgreSQL numeric representations; the
+        // scientific CSV reader intentionally has a narrower original-row contract.
+        if (Object.values(original).some(v => [...v].length > 500 || v.includes('\u0000'))
+          || !/^[1-9][0-9]*$/.test(original.quantity)
+          || [original.unit_price, original.line_total].some(v => v.length > 32
+            || !/^(0|[1-9][0-9]*)(\.[0-9]{1,6})?$/.test(v))) fail('PROC_INTEGRITY');
+        return original;
+      };
+      const original = readLine(op,identity.id);
+      if (original.order_date < '2026-01-01' || original.order_date > '2026-06-30') fail('PROC_INTEGRITY');
+      const start = new Date(original.order_date); start.setUTCDate(start.getUTCDate()-90);
+      const window = object(r.window,['start','end']);
+      if (window.start !== start.toISOString().slice(0,10) || window.end !== original.order_date
+        || typeof r.snapshot_at !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(r.snapshot_at)
+        || new Date(r.snapshot_at).toISOString() !== r.snapshot_at || !Array.isArray(r.history)
+        || r.history.length !== r.history_count || r.history.length >= 47128) fail('PROC_INTEGRITY');
+      let previous = 0; const occurrences = new Map<string,number>();
+      for (const raw of r.history) {
+        const h = object(raw,['line_number','occurrence','original']);
+        if (typeof h.line_number !== 'number' || !Number.isInteger(h.line_number)
+          || h.line_number <= previous || h.line_number === op.line_number) fail('PROC_INTEGRITY');
+        previous = h.line_number;
+        const row = readLine(h,`${PROCUREMENT_SOURCE_SHA256}:${String(h.line_number).padStart(5,'0')}`);
+        if (row.order_date < String(window.start) || row.order_date >= original.order_date) fail('PROC_INTEGRITY');
+        const key = JSON.stringify([row.po_id,row.order_date]); const occurrence = (occurrences.get(key) ?? 0)+1;
+        if (h.occurrence !== occurrence) fail('PROC_INTEGRITY'); occurrences.set(key,occurrence);
+      }
+      return r as unknown as ImportedSnapshot;
+    }, 'read');
+  }
   unifiedList(input: unknown): Promise<ProcurementResult<UnifiedList>> {
     let request: UnifiedRequest;
     try { request = unifiedRequest(input); } catch { return Promise.resolve(failure(new Error('PROC_INVALID'))); }

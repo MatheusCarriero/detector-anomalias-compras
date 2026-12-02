@@ -3,7 +3,7 @@ import type { Request,Response } from 'express';
 import { PurchaseLocalGuard } from '../purchases/purchase-http.js';
 import { ProcurementRepository } from './procurement.repository.js';
 import { ProcurementPython } from './procurement-python.js';
-import { PROCUREMENT_CONTRACT } from './procurement-contract.js';
+import { PROCUREMENT_CONTRACT, object } from './procurement-contract.js';
 import { ProcurementHttpFilter, ProcurementHttpError, value } from './procurement-http.js';
 import { parseUnifiedQuery } from './procurement-unified-contract.js';
 function noQuery(req:Request){if(Object.keys(req.query).length)throw new ProcurementHttpError('PROC_INVALID');}
@@ -21,6 +21,10 @@ export class ProcurementController {
     noQuery(req);return value(await this.repository.unifiedGet(origin,id));
   }
   @Get('catalog')async catalog(@Req()req:Request){noQuery(req);return value(await this.repository.catalog());}
+  @Post('history/imported/:id/analysis')async analyzeImported(@Param('id')id:string,@Req()req:Request,@Res({passthrough:true})res:Response){
+    noQuery(req);object(req.body as unknown,[]);
+    const snapshot=value(await this.repository.importedSnapshot(id));res.status(200);return this.python.runImported(snapshot);
+  }
   @Post('operations')async create(@Req()req:Request,@Res({passthrough:true})res:Response){
     noQuery(req);const result=value(await this.repository.create(req.body as unknown));res.status(result.outcome==='created'?201:200);
     return {contract:PROCUREMENT_CONTRACT,...result};
