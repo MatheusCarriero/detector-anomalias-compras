@@ -90,7 +90,7 @@
 
   refresh.addEventListener('click',load);
   document.addEventListener('dashboard:view',event => {
-    if (event.detail?.view === 'overview') load();
+    if (event.detail?.view === 'overview') void load();
     else cancel();
   });
   window.addEventListener('pagehide',cancel);
