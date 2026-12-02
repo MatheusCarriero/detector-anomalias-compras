@@ -12,10 +12,16 @@ export const PROCUREMENT_IMPORTED_ANALYSIS_MIGRATION = Object.freeze({
   hash: 'cf007ee52a83327bada499db4c58a96f6afd13dc9719d3bcbc48cc51fa29ab0b',
   crlfHash: 'b81b443d0aeb67424b3cb6eb5f04c824afd797c7a1876be1020c43a6fe1d8afa',
 });
-export type ProcurementProfile = 'integrated-v1' | 'unified-history-v1' | 'imported-analysis-v1';
+export const PROCUREMENT_ANALYSIS_RESULTS_MIGRATION = Object.freeze({
+  name: '20261201000300_procurement_analysis_results',
+  hash: '28eda05403645028128978ca50d417d21f40f53a8486a632270f65bcac6a6eaa',
+  crlfHash: 'f7a6a4b465afd0320a2c6bc4f8c8175571efe69a8492207d8310c8c7fa09298a',
+});
+export type ProcurementProfile = 'integrated-v1' | 'unified-history-v1' | 'imported-analysis-v1' | 'analysis-results-v1';
 export function procurementMigrations(profile: ProcurementProfile = 'integrated-v1') {
   if (profile === 'integrated-v1') return [PROCUREMENT_MIGRATION];
   if (profile === 'unified-history-v1') return [PROCUREMENT_MIGRATION, PROCUREMENT_UNIFIED_MIGRATION];
   if (profile === 'imported-analysis-v1') return [PROCUREMENT_MIGRATION, PROCUREMENT_UNIFIED_MIGRATION, PROCUREMENT_IMPORTED_ANALYSIS_MIGRATION];
+  if (profile === 'analysis-results-v1') return [PROCUREMENT_MIGRATION, PROCUREMENT_UNIFIED_MIGRATION, PROCUREMENT_IMPORTED_ANALYSIS_MIGRATION, PROCUREMENT_ANALYSIS_RESULTS_MIGRATION];
   throw Error('PROC_PROFILE');
 }

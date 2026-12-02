@@ -115,7 +115,7 @@ describe('P4 administrative provisioning (offline)', () => {
     const appCheck = f.calls.find(c => c.sql.includes('/* p4:permissions */'))!;
     expect(appCheck.values.slice(1)).toEqual([13, 41]); expect(appCheck.values[0]).toHaveLength(14);
     const procurementCheck = f.calls.find(c => c.sql.includes('/* procurement:permissions */'))!;
-    expect(procurementCheck.values).toEqual([[...PROCUREMENT_INTERFACES]]);
+    expect(procurementCheck.values).toEqual([[...PROCUREMENT_INTERFACES], ['source_version','historical_line','operation']]);
     expect(f.calls.indexOf(procurementCheck)).toBeLessThan(f.calls.findIndex(c => c.sql.startsWith('LOCK TABLE')));
     f.calls.length = 0;
     const again = await provisionP4(f.client, 'p4-api-procurement-v1');

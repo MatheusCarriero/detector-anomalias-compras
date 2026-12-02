@@ -6,7 +6,7 @@ describe('Procurement deployment ACL gate (offline)', () => {
     expect(await validateProcurementPermissions({ query })).toBe(true);
     expect(query).toHaveBeenCalledTimes(1);
     const [sql, values] = query.mock.calls[0];
-    expect(values).toEqual([[...PROCUREMENT_INTERFACES]]);
+    expect(values).toEqual([[...PROCUREMENT_INTERFACES], ['source_version','historical_line','operation']]);
     expect(PROCUREMENT_INTERFACES).toHaveLength(5);
     expect(sql.replace(/'[^']*'/g, '')).not.toMatch(/\b(GRANT|REVOKE|INSERT|UPDATE\s+\w+\s+SET|DELETE\s+FROM|ALTER)\b/);
     // Read-only fixtures cannot certify PostgreSQL ACL semantics, but this guard
@@ -28,7 +28,7 @@ it('requires exactly twelve functions and seven signatures only for the explicit
   const query=vi.fn().mockResolvedValue({rows:[{safe:true}]});
   expect(await validateProcurementPermissions({query},'unified-history-v1')).toBe(true);
   const [sql,values]=query.mock.calls[0];
-  expect(values).toEqual([[...PROCUREMENT_UNIFIED_INTERFACES]]);
+  expect(values).toEqual([[...PROCUREMENT_UNIFIED_INTERFACES], ['source_version','historical_line','operation']]);
   expect(PROCUREMENT_UNIFIED_INTERFACES.slice(0,5)).toEqual(PROCUREMENT_INTERFACES);
   expect(PROCUREMENT_UNIFIED_INTERFACES).toHaveLength(7);
   expect(sql).toContain('p.pronamespace=n.oid)=12');

@@ -12,7 +12,7 @@ import type { ImportDocument } from './procurement-import.js';
 const root=fileURLToPath(new URL('../../../',import.meta.url));
 export function importProfile(env:NodeJS.ProcessEnv):ProcurementProfile {
   const profile=env.PROC_IMPORT_PROFILE??'integrated-v1';
-  if(profile!=='integrated-v1'&&profile!=='unified-history-v1'&&profile!=='imported-analysis-v1')throw Error('PROC_IMPORT_CONFIG');
+  if(profile!=='integrated-v1'&&profile!=='unified-history-v1'&&profile!=='imported-analysis-v1'&&profile!=='analysis-results-v1')throw Error('PROC_IMPORT_CONFIG');
   return profile;
 }
 export function importConfig(args:string[],env:NodeJS.ProcessEnv){
