@@ -1,4 +1,5 @@
 import { readStoredResponse, readSavedAnalysis, readLatestAnalysis } from './procurement-analysis-storage.js';
+import { readDashboard } from './procurement-dashboard.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { PROCUREMENT_CONTRACT, PROCUREMENT_SOURCE_SHA256, prepareOperation, validUuid, object } from './procurement-contract.js';
@@ -37,6 +38,9 @@ function failure(error: unknown): ProcurementResult<never> {
   return { ok: false, error: { code } };
 }
 export class ProcurementRepository {
+  dashboard() {
+    return this.query(Prisma.sql`SELECT procurement.v1_dashboard() AS result`, readDashboard, 'read');
+  }
   constructor(private readonly prisma: Pick<PrismaService, 'transaction'>) {}
   importedSnapshot(id: unknown): Promise<ProcurementResult<ImportedSnapshot>> {
     let identity: UnifiedIdentity;

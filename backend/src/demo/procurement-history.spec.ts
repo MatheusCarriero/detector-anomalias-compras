@@ -154,4 +154,3 @@ it('blocks simultaneous inference and discards a late saved response on selectio
 it('keeps saved analysis unavailable for ineligible imported periods',async()=>{
   const {s}=await importedDay('2025-12-31');expect(s.elements.latest.disabled).toBe(true);await s.elements.latest.emit();expect(s.fetch).toHaveBeenCalledTimes(2);
 });
-

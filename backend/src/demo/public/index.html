@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="/demo/assets/style.css">
     <link rel="stylesheet" href="/demo/assets/site.css">
     <script src="/demo/assets/navigation.js" defer></script>
+    <script src="/demo/assets/procurement-dashboard.js" defer></script>
     <script src="/demo/assets/procurement-history.js" defer></script>
   </head>
   <body>
@@ -35,9 +36,35 @@
         </div>
         <h2 class="quick-heading">Disponibilidade da plataforma</h2>
         <section class="panel" aria-labelledby="dashboard-availability-title">
-          <h2 id="dashboard-availability-title">Indicadores do Dashboard indisponíveis</h2>
-          <p>Os indicadores do Dashboard ainda não estão implementados nesta interface. Não são exibidos totais, tendências ou registros simulados para preencher essas áreas.</p>
-        </section>
+  <div class="results-heading">
+    <h2 id="dashboard-availability-title">Indicadores de compras</h2>
+    <button id="proc-dashboard-refresh" class="purchase-secondary" type="button">
+      Atualizar indicadores
+    </button>
+  </div>
+  <p id="proc-dashboard-status" class="run-status" role="status" aria-live="polite">
+    Aguardando consulta.
+  </p>
+  <div class="proc-dashboard-grid">
+    <article class="proc-dashboard-metric"><span>Total de registros</span><strong id="proc-dashboard-total">?</strong></article>
+<article class="proc-dashboard-metric"><span>Registros importados</span><strong id="proc-dashboard-imported">?</strong></article>
+<article class="proc-dashboard-metric"><span>Compras cadastradas</span><strong id="proc-dashboard-registered">?</strong></article>
+<article class="proc-dashboard-metric"><span>Análises realizadas</span><strong id="proc-dashboard-analyses">?</strong></article>
+<article class="proc-dashboard-metric"><span>Compras distintas analisadas</span><strong id="proc-dashboard-distinct">?</strong></article>
+<article class="proc-dashboard-metric"><span>Análises disponíveis</span><strong id="proc-dashboard-available">?</strong></article>
+  </div>
+  <h3>Análises por origem</h3>
+  <div class="proc-dashboard-distribution">
+    <label>Compras importadas <strong id="proc-dashboard-analysis-imported">?</strong>
+      <progress id="proc-dashboard-bar-imported" max="100" value="0"></progress>
+    </label>
+    <label>Compras cadastradas <strong id="proc-dashboard-analysis-registered">?</strong>
+      <progress id="proc-dashboard-bar-registered" max="100" value="0"></progress>
+    </label>
+  </div>
+  <p>Análises indisponíveis: <strong id="proc-dashboard-unavailable">?</strong></p>
+  <p class="dashboard-boundary">Cada execução armazenada conta como uma análise. Consultar indicadores não executa o modelo.</p>
+</section>
         <p class="dashboard-boundary">Ambiente acadêmico com dados sintéticos e moeda da fonte não identificada. A análise descreve atipicidade estatística; não representa probabilidade de fraude nem risco empresarial comprovado.</p>
       </section>
       <section id="procurement-history" class="screen" aria-labelledby="procurement-history-title" tabindex="-1" hidden>

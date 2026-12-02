@@ -13,13 +13,14 @@ export const PROCUREMENT_IMPORTED_ANALYSIS_INTERFACES = Object.freeze([...PROCUR
 export const PROCUREMENT_ANALYSIS_RESULTS_INTERFACES = Object.freeze([...PROCUREMENT_IMPORTED_ANALYSIS_INTERFACES,
   'procurement.v1_analysis_save(jsonb)', 'procurement.v1_analysis_list(text,text,integer)',
 ]);
+export const PROCUREMENT_DASHBOARD_INTERFACES = Object.freeze([...PROCUREMENT_ANALYSIS_RESULTS_INTERFACES, 'procurement.v1_dashboard()']);
 interface CatalogClient { query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }> }
 export async function validateProcurementPermissions(client: CatalogClient, profile: ProcurementProfile = 'integrated-v1'): Promise<boolean> {
-  if (profile !== 'integrated-v1' && profile !== 'unified-history-v1' && profile !== 'imported-analysis-v1' && profile !== 'analysis-results-v1') return false;
-  const tables = profile === 'analysis-results-v1' ? ['source_version','historical_line','operation','analysis_result'] : ['source_version','historical_line','operation'];
-  const interfaces = profile === 'analysis-results-v1' ? PROCUREMENT_ANALYSIS_RESULTS_INTERFACES : profile === 'imported-analysis-v1' ? PROCUREMENT_IMPORTED_ANALYSIS_INTERFACES
+  if (profile !== 'integrated-v1' && profile !== 'unified-history-v1' && profile !== 'imported-analysis-v1' && profile !== 'analysis-results-v1' && profile !== 'dashboard-v1') return false;
+  const tables = (profile === 'analysis-results-v1' || profile === 'dashboard-v1') ? ['source_version','historical_line','operation','analysis_result'] : ['source_version','historical_line','operation'];
+  const interfaces = profile === 'dashboard-v1' ? PROCUREMENT_DASHBOARD_INTERFACES : profile === 'analysis-results-v1' ? PROCUREMENT_ANALYSIS_RESULTS_INTERFACES : profile === 'imported-analysis-v1' ? PROCUREMENT_IMPORTED_ANALYSIS_INTERFACES
     : profile === 'integrated-v1' ? PROCUREMENT_INTERFACES : PROCUREMENT_UNIFIED_INTERFACES;
-  const functionCount = profile === 'analysis-results-v1' ? 15 : profile === 'imported-analysis-v1' ? 13 : profile === 'integrated-v1' ? 10 : 12;
+  const functionCount = profile === 'dashboard-v1' ? 16 : profile === 'analysis-results-v1' ? 15 : profile === 'imported-analysis-v1' ? 13 : profile === 'integrated-v1' ? 10 : 12;
   const { rows } = await client.query(`/* procurement:permissions */ SELECT
     n.nspowner='detector_migrator'::regrole
     AND NOT (r.rolsuper OR r.rolcreatedb OR r.rolcreaterole OR r.rolreplication OR r.rolbypassrls)

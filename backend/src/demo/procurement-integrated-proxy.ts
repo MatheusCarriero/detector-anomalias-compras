@@ -9,6 +9,7 @@ import { PROCUREMENT_CONTRACT, object, prepareOperation, validUuid } from '../pr
 import { ProcurementHttpError, ProcurementHttpFilter } from '../procurement/procurement-http.js';
 import { parseUnifiedQuery, unifiedIdentity, readUnifiedList, readUnifiedDetail } from '../procurement/procurement-unified-contract.js';
 import { readProcurementOperation } from '../procurement/procurement.repository.js';
+import { readDashboard } from '../procurement/procurement-dashboard.js';
 import { readLatestAnalysis } from '../procurement/procurement-analysis-storage.js';
 import { readImportedAnalysis } from '../procurement/procurement-python.js';
 
@@ -22,6 +23,10 @@ export function procurementRoute(r: Request) {
   const u=new URL(r.originalUrl,'http://127.0.0.1:3001');
   if(u.origin!=='http://127.0.0.1:3001'||u.hash||!u.pathname.startsWith('/demo/procurement-integrated/')) invalid();
   const path=u.pathname.replace('/demo/procurement-integrated','/procurement');
+  if(path==='/procurement/dashboard') {
+    if(r.method!=='GET'||u.search)invalid();
+    return {path,method:'GET'};
+  }
   const latest=/^\/procurement\/history\/([^/]+)\/([^/]+)\/analysis\/latest$/.exec(path);
   if(latest) {
     if(r.method!=='GET'||u.search)invalid();
@@ -80,6 +85,12 @@ function response(value:unknown,status:number,path:string) {
     throw Error();
   }
   const url=new URL(path,'http://127.0.0.1:3002');
+  if(url.pathname==='/procurement/dashboard') {
+    try {
+      if(status!==200||url.search)throw Error();
+      return readDashboard(data);
+    } catch { throw new ProcurementHttpError('PROC_INTEGRITY'); }
+  }
   const latest=/^\/procurement\/history\/([^/]+)\/([^/]+)\/analysis\/latest$/.exec(url.pathname);
   if(latest) {
     try {
@@ -150,7 +161,7 @@ export class ProcurementIntegratedProxy implements OnModuleDestroy {
 @UseFilters(ProcurementHttpFilter)
 export class ProcurementIntegratedProxyController {
   constructor(@Inject(ProcurementIntegratedProxy)private readonly proxy:ProcurementIntegratedProxy){}
-  @All(['catalog','history','history/:origin/:id','history/imported/:id/analysis','history/:origin/:id/analysis/latest','operations','operations/by-key/:key','operations/:id','operations/:id/history','operations/:id/analysis'])
+  @All(['dashboard','catalog','history','history/:origin/:id','history/imported/:id/analysis','history/:origin/:id/analysis/latest','operations','operations/by-key/:key','operations/:id','operations/:id/history','operations/:id/analysis'])
   async forward(@Req()req:Request,@Res()res:Response){const result=await this.proxy.forward(req);
     res.set({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}).status(result.status).json(result.body);}
 }

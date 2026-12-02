@@ -23,6 +23,9 @@ export class ProcurementController {
   @Get('history/:origin/:id/analysis/latest')async latestAnalysis(@Param('origin')origin:string,@Param('id')id:string,@Req()req:Request){
     noQuery(req);return value(await this.repository.latestAnalysis(origin,id));
   }
+  @Get('dashboard')async dashboard(@Req()req:Request){
+    noQuery(req);return value(await this.repository.dashboard());
+  }
   @Get('catalog')async catalog(@Req()req:Request){noQuery(req);return value(await this.repository.catalog());}
   @Post('history/imported/:id/analysis')async analyzeImported(@Param('id')id:string,@Req()req:Request,@Res({passthrough:true})res:Response){
     noQuery(req);object(req.body as unknown,[]);
